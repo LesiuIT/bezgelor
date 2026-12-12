@@ -3307,8 +3307,13 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   is done and the teleporter stands there; the player does not move. The client draws the construction and the
   teleporter from the quest state: 36601 is a build animation prop (PRP_BuildAnim_Generic_1x1) that plays its
   Default_Death (3.3 s) once 6959 is achieved or completed (prerequisite 14224), and the Teleporter 36596 shows
-  from then on (visibility 14224). From 2026-12-08 to 2026-12-11 the step was done by coming within 12 m of 36601
-  instead (the reports stood 0.8 to 10.8 m from it), which a player who waited without moving never got. Switch
+  from then on (visibility 14224); it stands where the construction does (`designed_scenery.json`). The
+  construction shows from the wait on (`Zone.VisibilityGates`, `{:from_step, 6959, 4}`: in the recording there is
+  none before the materials are used, and it stands in their place, with its smoke, until the teleporter is
+  built) and goes **3 s** after the quest is achieved, once its Default_Death has played down to its smoke (the
+  client starts that animation again after 3.3 s for as long as the prop stands). A unit a quest change shows is
+  sent to the player at once, not at their next view sync, which only runs as they move. From 2026-12-08 to
+  2026-12-11 the step was done by coming within 12 m of 36601 instead (the reports stood 0.8 to 10.8 m from it), which a player who waited without moving never got. Switch
   `construction_wait_steps: false`. Where: `Scripts.HorizonTeleporter`. Status: reference (the 5 s and that no
   move is needed: the recording); designed (the zone entry).
 - **The mount quests' second receiver** (2026-12-08, reports 710, 1758, 1919, 1931): Crankshaft 75901 (10611) and

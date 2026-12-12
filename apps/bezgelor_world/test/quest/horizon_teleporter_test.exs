@@ -15,6 +15,8 @@ defmodule BezgelorWorld.Quest.HorizonTeleporterTest do
 
   @quest 6959
   @unit 36_601
+  # The Teleporter it builds (designed_scenery.json, where the construction stands).
+  @teleporter 36_596
   # The Materials (36597), 2.9 m from where report 1983 stood.
   @materials 36_597
   # WorldZone 1675, the quest's zone.
@@ -55,6 +57,85 @@ defmodule BezgelorWorld.Quest.HorizonTeleporterTest do
     Process.sleep(3_500)
     assert objectives(id) == [1, 1, 1, 1, 0], "the wait ended before the construction had played"
     assert eventually(fn -> objectives(id) == [1, 1, 1, 1, 1] end, 3_000), inspect(objectives(id))
+  end
+
+  # The Teleporter 36596 (designed_scenery.json) shows once 6959 is achieved (its gate 14224); the
+  # construction 36601 plays its last animation and goes for the player 3 s later.
+  test "once built, the teleporter is in view and the construction goes after its last animation",
+       %{id: id, zone: zone} do
+    seed(id, [1, 1, 1, 1, 0])
+    guid = enter(zone, connection(), id: id, position: @reporter, character: [level: 13])
+    [teleporter] = creatures_of(zone, @teleporter, @reporter, 10.0)
+    [building] = creatures_of(zone, @unit, @reporter, 10.0)
+    assert MapSet.member?(info(zone, guid).gated_units, teleporter.entity.guid)
+
+    Instance.zone_entered(zone, guid, @northeastern_celestion)
+    assert eventually(fn -> objectives(id) == [1, 1, 1, 1, 1] end, 7_000), inspect(objectives(id))
+    refute MapSet.member?(info(zone, guid).gated_units, teleporter.entity.guid)
+    refute MapSet.member?(info(zone, guid)[:script_hidden] || MapSet.new(), building.entity.guid)
+
+    assert eventually(
+             fn ->
+               MapSet.member?(
+                 info(zone, guid)[:script_hidden] || MapSet.new(),
+                 building.entity.guid
+               )
+             end,
+             5_000
+           )
+  end
+
+  # Retail: the construction stands in the materials' place as soon as they are used. A unit a gate
+  # shows is sent to the player then, not at their next view sync, which only runs as they move.
+  test "the construction comes into view as the materials are used, without a move", %{
+    id: id,
+    zone: zone
+  } do
+    seed(id, [1, 1, 1, 0, 0])
+    guid = enter(zone, connection(), id: id, position: @reporter, character: [level: 13])
+    [building] = creatures_of(zone, @unit, @reporter, 10.0)
+    [materials] = creatures_of(zone, @materials, @reporter, 10.0)
+    building_guid = building.entity.guid
+
+    :ok = Instance.activate_unit(zone, guid, materials.entity.guid)
+
+    assert_receive {:remember_creature, ^building_guid}, 4_000
+  end
+
+  # Retail: no construction before the materials are used; it stands in their place from then on.
+  test "the construction is out of view until the materials are used", %{id: id, zone: zone} do
+    seed(id, [1, 1, 1, 0, 0])
+    guid = enter(zone, connection(), id: id, position: @reporter, character: [level: 13])
+    [building] = creatures_of(zone, @unit, @reporter, 10.0)
+    [materials] = creatures_of(zone, @materials, @reporter, 10.0)
+    assert MapSet.member?(info(zone, guid).gated_units, building.entity.guid)
+
+    :ok = Instance.activate_unit(zone, guid, materials.entity.guid)
+
+    assert eventually(
+             fn -> not MapSet.member?(info(zone, guid).gated_units, building.entity.guid) end,
+             5_000
+           )
+  end
+
+  test "with the quest done, the construction is out of view on entering a zone", %{
+    id: id,
+    zone: zone
+  } do
+    MemoryStore.save_quest(id, %{id: @quest, state: 3, flags: 0, objectives: [], reset: nil})
+    guid = enter(zone, connection(), id: id, position: @reporter, character: [level: 13])
+    [building] = creatures_of(zone, @unit, @reporter, 10.0)
+    Instance.zone_entered(zone, guid, @northeastern_celestion)
+
+    assert eventually(
+             fn ->
+               MapSet.member?(
+                 info(zone, guid)[:script_hidden] || MapSet.new(),
+                 building.entity.guid
+               )
+             end,
+             2_000
+           )
   end
 
   test "entering a zone during the construction does not start it again", %{id: id, zone: zone} do
@@ -124,6 +205,12 @@ defmodule BezgelorWorld.Quest.HorizonTeleporterTest do
         objectives: progress,
         reset: nil
       })
+
+  # The zone's record of the player (gated units, the units a script took out of their view).
+  defp info(zone, guid) do
+    {w, i} = zone
+    :sys.get_state(Instance.via_tuple(w, i)).player_info[guid]
+  end
 
   defp objectives(id),
     do: (id |> MemoryStore.dump() |> get_in([:quests, @quest]) || %{})[:objectives]

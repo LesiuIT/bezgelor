@@ -18,6 +18,13 @@ defmodule BezgelorWorld.Scripts.HorizonTeleporter do
   player held at the wait (a relog within those seconds, or a log from before) gets the same wait on
   entering a zone of the map, which a login does too; a construction under way is not started again.
   Coming up to 36601 does nothing. Switch `construction_wait_steps`. Logs `[Horizon]`.
+
+  The construction shows from the wait on (`Zone.VisibilityGates`: in the recording there is none
+  before the materials are used, and it stands in their place from then on). It goes from that player's
+  view once its Default_Death has played
+  (`dismantle_ms/0`), and is out of view on entering a zone while 6959 is achieved or completed: the
+  client plays Default_Death for as long as the prop stands, so it must go, and the teleporter stands in
+  its place (`designed_scenery.json`). It comes back if the quest goes back before that.
   """
   use BezgelorWorld.Script, map: 51
 
@@ -29,11 +36,21 @@ defmodule BezgelorWorld.Scripts.HorizonTeleporter do
   @materials_index 3
   @wait_index 4
   @wait_objective 13_760
+  @building 36_601
+  @achieved 2
+  @completed 3
   # From the recording: the step turns to the wait at 8:45 and is done at 8:49.5 to 8:50.
   @construction_ms 5_000
+  # PRP_BuildAnim_Generic_1x1's Default_Death (ModelSequence 165): 20000 to 23333 ms of the model, and
+  # the client plays it again for as long as the prop stands. In the game client the frame is down to
+  # its smoke 2.5 s in: the prop goes before the second time begins.
+  @dismantle_ms 3_000
 
   @doc "How long the construction takes after the materials are in (ms)."
   def construction_ms, do: @construction_ms
+
+  @doc "How long the construction's last animation plays once the teleporter is built (ms)."
+  def dismantle_ms, do: @dismantle_ms
 
   @doc "Is a player with this progress of 6959 (state, objective counts by index) held at the wait?"
   @spec at_wait?(integer() | nil, list() | nil) :: boolean()
@@ -54,7 +71,19 @@ defmodule BezgelorWorld.Scripts.HorizonTeleporter do
   def on_objective_update(_player, _quest, _index, _progress, _ctx), do: :ok
 
   @impl true
-  def on_enter_zone(player, _world_zone_id, ctx), do: construct(player.guid, ctx)
+  def on_enter_zone(player, _world_zone_id, ctx) do
+    if Context.quest_state(ctx, player.guid, @quest) in [@achieved, @completed],
+      do: [{:hide_from, player.guid, {:creature_id, @building}}],
+      else: construct(player.guid, ctx)
+  end
+
+  # The quest taken back from achieved (abandoned, or reset by a GM): the construction is back.
+  @impl true
+  def on_quest_state_change(player, @quest, new, old, _ctx)
+      when old in [@achieved, @completed] and new not in [@achieved, @completed],
+      do: [{:show_to, player.guid, {:creature_id, @building}}]
+
+  def on_quest_state_change(_player, _quest, _new, _old, _ctx), do: :ok
 
   @impl true
   def on_timer({:constructed, guid}, _data, ctx) do
@@ -62,10 +91,20 @@ defmodule BezgelorWorld.Scripts.HorizonTeleporter do
 
     if held?(ctx, guid) do
       Logger.info("[Horizon] the teleporter is built for #{guid}")
-      {[{:advance_objective, guid, @wait_objective, 1}], state}
+
+      {[
+         {:advance_objective, guid, @wait_objective, 1},
+         {:timer, {:dismantled, guid}, @dismantle_ms}
+       ], state}
     else
       {[], state}
     end
+  end
+
+  def on_timer({:dismantled, guid}, _data, ctx) do
+    if Context.quest_state(ctx, guid, @quest) in [@achieved, @completed],
+      do: [{:hide_from, guid, {:creature_id, @building}}],
+      else: :ok
   end
 
   def on_timer(_name, _data, _ctx), do: :ok

@@ -87,6 +87,13 @@ defmodule BezgelorWorld.Zone.VisibilityGates do
       its designed spawn stood at the marker from the start (reports 538, 591, 1187, 1616). It shows
       while 11579 is the current step and stays once the quest is achieved, until the hand-in, so it
       does not vanish under a rider. `config :bezgelor_world, step_gates_off: [47728]` turns it off.
+    * 36601, the Building Teleporter of "Horizon" (6959), a build animation prop at the marker of the
+      wait 13760 (index 4): the construction. A recording of the quest on the retail servers shows no
+      construction before the materials are used, and the construction standing in their place, with
+      its smoke, from then until the teleporter is built. It shows from the wait on and while the quest
+      is achieved, so its last animation (Default_Death, under 6959 achieved or completed) plays;
+      `BezgelorWorld.Scripts.HorizonTeleporter` takes it out of view once that has played.
+      `step_gates_off: [36601]` turns it off.
 
   A unit can also be shown only while a quest is held, or while one objective is the player's
   current step (`@step_gates`: `{:quest_held, quest}`, or `{:objective_active, quest, index}`, read
@@ -137,7 +144,9 @@ defmodule BezgelorWorld.Zone.VisibilityGates do
     # The Harmonious Portal of Power Uncorrupts (bez-933): shown while the quest is held.
     59_643 => {:quest_held, 9068},
     # The second Greenbough Guardian of Journey to Woodhaven: from its step (11579, index 2) on.
-    47_728 => {:from_step, 6805, 2}
+    47_728 => {:from_step, 6805, 2},
+    # The construction of Horizon's teleporter: from the wait (13760, index 4) on.
+    36_601 => {:from_step, 6959, 4}
   }
   # Designed gates whose unit is a prop's open look (the Levian Bay gate).
   @shut_props [26_859]
