@@ -140,6 +140,7 @@ Handled means our code has a generic route that could complete the row; whether 
 | `apps/bezgelor_world/lib/bezgelor_world/quest/zone_abilities.ex:118` | id list attribute `@alike` | 26_542, 26_541, 26_543, 26_541 | #966 |
 | `apps/bezgelor_world/lib/bezgelor_world/quest/zone_abilities.ex:120` | id list attribute `@designed_targets` | 36_683, 33_483 | #826 |
 | `apps/bezgelor_world/lib/bezgelor_world/quest/zone_abilities.ex:128` | id list attribute `@counted_by_unit` | 6629, 9588, 9589 | #826 |
+| `apps/bezgelor_world/lib/bezgelor_world/quest/zone_abilities.ex:198` | id list attribute `@friendly_spent` | 36_312 | #1346 |
 | `apps/bezgelor_world/lib/bezgelor_world/zone/player_quests.ex:894` | comparison with an id `quest_id == 5925` | 5925 | #1778 |
 | `apps/bezgelor_world/lib/bezgelor_world/zone/player_quests.ex:894` | comparison with an id `id == 12_905` | 12_905 | #1778 |
 
