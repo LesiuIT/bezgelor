@@ -31,7 +31,14 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
     * the status before the first wave names no wave (`wave_index/1`);
     * the dead attackers stay as corpses when it ends;
     * who its players protect (its plan's `defend`) stand at places of their own, turned to the unit that started it (or its place), can cast a spell
-      at the unit that started it meanwhile, and go when it ends, won or lost, at once or after they ran off;
+      at the unit that started it meanwhile, and go when it ends, won or lost, at once or after they ran off; they can
+      run in from points of their own as it starts;
+    * where its plan says so (`defend_attacked`), its attackers go for them, not for the players, until a player hurts
+      them. A creature's own AI fights players only, so this script walks them there, has them swing, and takes the
+      health the swings cost (`attack_defenders/2`). One can open with a spell of its own, whose telegraph the players see;
+      the one attacked can be the unit it was started with; and those attacked can be whole again after each wave;
+    * where its plan says so (`vigor?`), who takes part has "Vigor" (Spell4 33794, "[Holdout Buff]", 50 health every
+      2 s) from its start to its end;
     * the map's scripts are told of the end (`{:quest_holdout_ended, objective_id}`): its reason and its players.
   """
   use BezgelorWorld.Script, name: "PathHoldout"
@@ -46,12 +53,41 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
     ServerUnitInUse
   }
 
+  alias BezgelorData.Terrain
   alias BezgelorWorld.CreatureProperties
   alias BezgelorWorld.Path.Holdout
   alias BezgelorWorld.Script.Context
   alias BezgelorWorld.Scripts.QuestHoldouts
+  alias BezgelorWorld.Spell.CastMethod
+  alias BezgelorWorld.Zone.CreatureCombat
 
   @area_check_ms 2_000
+  # "[Holdout Buff] Vigor - Heal over time": it lasts until it is taken off.
+  @vigor 33_794
+  # From when the first attackers set out until the defenders are in the fight too (ms).
+  @alarm_ms 1_000
+  # How often the attackers who go for the defenders are looked at.
+  @hunt_ms 250
+  # How soon one that has its defender in reach as it appears attacks (ms).
+  @first_swing_ms 750
+  # Where one stands to swing at a defender, and how near it must be to swing (m).
+  @swing_from 2.0
+  @swing_reach 3.5
+  # How far apart those at one defender stand (m; measured on a recording, docs/design/designed-values.md).
+  @abreast 1.5
+  # The run-off of the defenders: a leg of it over uneven ground, and how far the terrain can be from the line (m).
+  @leg 8.0
+  @hollow 10.0
+  # Spells of a range up to this are cast from where one swings (Spell4 maxRange of the melee spells, m).
+  @melee_range 5.0
+  # A cast's last execution comes as its caster stops standing for it: looked at this much before (ms).
+  @blow_early 20
+  # The StandState that holds an Emotes row's animation.
+  @emote_state 7
+  # Upright.
+  @stand_state 3
+  # One on its way has come at least this much nearer since the last look (m).
+  @nearer 0.5
 
   @impl true
   def on_load(ctx) do
@@ -72,6 +108,14 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
       # (a wave was announced whose attackers are still to come)
       coming: false,
       starter: starter(plan, position, ctx),
+      # (each defender's place in the plan, and what each attacker who goes for one is about)
+      posts: %{},
+      hunts: %{},
+      # (the wave each of those attackers came in, and who has cast the spell it opens with)
+      waves_of: %{},
+      opened: MapSet.new(),
+      # (how many of a wave have opened with a spell, `{wave, creature}`)
+      openings: %{},
       mode: :initial_delay,
       done: false
     }
@@ -81,7 +125,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
     :telemetry.execute([:bezgelor, :path, :holdout, :started], %{count: 1}, telemetry(state))
 
     defend =
-      if Holdout.defend?(plan),
+      if Holdout.defend?(plan) or Map.get(plan, :defend_starter, false),
         do: defenders(plan, position, look_at(state.starter, position, ctx)),
         else: []
 
@@ -95,7 +139,10 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
       defend ++
         scene(plan, position) ++
         [{:timer, :wave, Holdout.initial_delay_ms(plan)}, {:timer, :area, @area_check_ms}] ++
-        limit ++ status(state, ctx) ++ starter_in_use(state, state.participants, true) ++ starter_look(plan, :running)
+        limit ++
+        status(state, ctx) ++
+        vigor(state, state.participants, ctx) ++
+        starter_in_use(state, state.participants, true) ++ starter_looks(plan)
 
     {actions, state}
   end
@@ -104,8 +151,15 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
   # (where its plan has a cast, the cast turns them to it) or to its place, in the window, and at work on that unit
   # where its plan says so.
   defp defenders(%{defend_at: [_ | _] = places} = plan, _position, look) do
+    # (those who run in look where they run)
+    stand =
+      case plan.defend_arrive do
+        %{from: from} -> Enum.zip(from, places)
+        nil -> for at <- places, do: {at, look}
+      end
+
     spawns =
-      for {c, at} <- Enum.zip(plan.defend, places),
+      for {c, {at, look}} <- Enum.zip(plan.defend, stand),
           do: {:spawn, c, at, own_level(%{tag: :defend, yaw: facing(at, look)}, c)}
 
     cast =
@@ -115,16 +169,457 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
       end
 
     # (the status sent as it starts is made before they are there: the window lists them from the next one)
-    spawns ++ [{:timer, :status, 1} | cast]
+    spawns ++ [{:timer, :status, 1}, {:timer, :defenders_come, 1} | cast]
   end
+
+  defp defenders(%{defend_starter: true}, _position, _look), do: [{:timer, :defenders_come, 1}]
 
   defp defenders(plan, position, _look),
     do:
       for(c <- plan.defend, do: {:spawn, c, offset(position, 4.0), own_level(%{tag: :defend}, c)})
 
+  # The defenders are there: which place is whose, and those who appear elsewhere run to theirs. The attackers' swings
+  # must not put them in a fight (a creature's fight with a creature ends at once, and it runs home): what the swings
+  # cost is taken from their health instead. Nor do they start one with a player their faction is hostile to.
+  defp defenders_come(%{plan: %{defend_at: at} = plan} = s, ctx) do
+    starts = if plan.defend_arrive, do: plan.defend_arrive.from, else: at
+
+    posts =
+      for unit <- protected(s, ctx),
+          %{position: here} <- [Context.creature(ctx, unit)],
+          into: %{},
+          do: {unit, nearest_index(starts, here)}
+
+    s = %{s | posts: posts}
+
+    unhurt =
+      if plan.defend_attacked,
+        do: for({unit, _} <- posts, do: {:set_flags, unit, %{invulnerable: true, passive: true}}),
+        else: []
+
+    hurt = if plan.defend_health, do: made_whole(s, ctx), else: []
+
+    work =
+      case plan.defend_works do
+        %{after_ms: ms} ->
+          for({unit, _} <- posts, do: {:timer, {:work, unit}, Holdout.scale(max(ms, 1))})
+
+        nil ->
+          []
+      end
+
+    {unhurt ++ hurt ++ work ++ defenders_run(plan, posts, ctx), s}
+  end
+
+  # Whom the attackers go for: the plan's defenders, or the unit it was started with.
+  defp protected(%{plan: %{defend_starter: true}, starter: starter}, _ctx),
+    do: Enum.take(starter, 1)
+
+  defp protected(_s, ctx), do: Context.spawned(ctx, :defend)
+
+  # Each one alive has the health it came with. (`:mend`: only one who has less, not one a player healed beyond it.)
+  defp made_whole(s, ctx, how \\ :come) do
+    for unit <- protected(s, ctx),
+        %{alive?: true, health: health, max_health: max} <- [Context.creature(ctx, unit)],
+        whole = max(round(max * came_with(s, unit)), 1),
+        how == :come or health < whole,
+        do: {:set_health, unit, whole}
+  end
+
+  defp came_with(%{plan: %{defend_health: [_ | _] = shares}, posts: posts}, unit),
+    do: Enum.at(shares, Map.get(posts, unit, 0))
+
+  defp came_with(_s, _unit), do: 1.0
+
+  # The unit it was started with is as it was before.
+  defp starter_let_go(%{plan: %{defend_starter: true}} = s, ctx) do
+    for unit <- protected(s, ctx),
+        action <- [
+          {:set_flags, unit, %{invulnerable: false, passive: false}},
+          {:set_health, unit, {:pct, 100}}
+        ],
+        do: action
+  end
+
+  defp starter_let_go(_s, _ctx), do: []
+
+  # A wave is dead, and another comes: those attacked are whole again a while later, where the plan says so.
+  defp mend(%{plan: %{defend_mends_ms: ms}}) when is_integer(ms),
+    do: [{:timer, :mend, Holdout.scale(ms)}]
+
+  defp mend(_s), do: []
+
+  defp nearest_index([], _here), do: 0
+
+  defp nearest_index(points, here) do
+    {_, i} =
+      points
+      |> Enum.with_index()
+      |> Enum.min_by(fn {point, _} -> Context.distance(point, here) end)
+
+    i
+  end
+
+  defp defenders_run(%{defend_arrive: %{speed: speed}} = plan, posts, ctx) do
+    for {unit, i} <- posts,
+        to = Enum.at(plan.defend_at, i),
+        action <- [
+          {:move_to, unit, to, speed},
+          {:timer, {:defender_there, unit}, run_ms(ctx, unit, to, speed), i}
+        ],
+        do: action
+  end
+
+  defp defenders_run(_plan, _posts, _ctx), do: []
+
+  # At its place it turns to its look and takes its pose.
+  defp defender_there(%{look: look, pose: pose}, unit, i) do
+    turn = if look, do: [{:face, unit, Enum.at(look, i)}], else: []
+    kneel = if pose, do: [{:apply_aura, unit, pose}], else: []
+    turn ++ kneel
+  end
+
+  # The pose they took is over when the run is.
+  defp defenders_rise(%{plan: %{defend_arrive: %{pose: pose}}}) when is_integer(pose),
+    do: [{:remove_aura, {:alive, {:spawned, :defend}}, pose, :any}]
+
+  defp defenders_rise(_s), do: []
+
+  # The attackers nobody fights go for the defenders: each picks one, comes within reach of it and attacks it.
+  # One a player hurts turns on the player by its own AI (it is `passive`: it starts no fight itself), and goes for a
+  # defender again when that fight is over. Several at one defender stand round it,
+  # not in one another. One that crowd control incapacitates does nothing meanwhile; a rooted one is not sent, but swings
+  # at a defender in reach.
+  defp attack_defenders(s, ctx) do
+    living =
+      for unit <- protected(s, ctx),
+          %{alive?: true} = view <- [Context.creature(ctx, unit)],
+          into: %{},
+          do: {unit, view}
+
+    idle =
+      for unit <- Context.spawned(ctx, :wave),
+          %{alive?: true, ai_state: :idle} = view <- [Context.creature(ctx, unit)],
+          do:
+            view
+            |> Map.put(:held, Context.held(ctx, unit))
+            |> Map.put(:casting?, Context.casting?(ctx, unit))
+
+    seen = s.waves_of
+    s = %{s | waves_of: Enum.reduce(idle, s.waves_of, &Map.put_new(&2, &1.guid, s.wave))}
+    hunts = Map.take(s.hunts, for(a <- idle, do: a.guid))
+
+    {actions, s, hunts, _living} =
+      Enum.reduce(idle, {[], s, hunts, living}, fn attacker, {actions, s, hunts, living} ->
+        case prey(s, hunts, attacker, living) do
+          nil ->
+            {actions, s, hunts, living}
+
+          hunt ->
+            hunt =
+              if is_map_key(seen, attacker.guid),
+                do: hunt,
+                else: %{hunt | swing_at: now(ctx) + @first_swing_ms}
+
+            # (its cry as it sets out, where it has one, is its client's: Creature2ActionText's OnEnterCombat)
+            cry =
+              case hunts[attacker.guid] do
+                nil -> [{:show_fight, attacker.guid, true}]
+                _after_one -> []
+              end
+
+            {more, new, living} = hunt(s, attacker, hunt, living, now(ctx))
+            s = if new.opened? and not hunt.opened?, do: opened(s, attacker), else: s
+            {actions ++ cry ++ more, s, Map.put(hunts, attacker.guid, new), living}
+        end
+      end)
+
+    # (looked at again while one of them lives; the next wave starts it anew, `set_out/1`)
+    again =
+      if Enum.any?(
+           Context.spawned(ctx, :wave),
+           &match?(%{alive?: true}, Context.creature(ctx, &1))
+         ),
+         do: [{:timer, :attack_defenders, @hunt_ms}],
+         else: []
+
+    # (the first of them)
+    alarm =
+      if seen == %{} and idle != [] and alarmed?(s.plan),
+        do: [{:timer, :alarm, Holdout.scale(@alarm_ms)}],
+        else: []
+
+    {actions ++ alarm ++ again, %{s | hunts: hunts}}
+  end
+
+  # Are the defenders in the fight too, all of them, from soon after the first attackers set out? Not those who hold a
+  # pose or work, nor the unit it was started with.
+  defp alarmed?(plan) do
+    posed? =
+      match?(%{pose: pose} when pose != nil, plan.defend_arrive) or plan.defend_works != nil
+
+    not (plan.defend_starter or posed?)
+  end
+
+  defp opened(s, %{guid: guid} = attacker) do
+    key = {s.waves_of[guid], attacker.creature_id}
+    %{s | opened: MapSet.put(s.opened, guid), openings: Map.update(s.openings, key, 1, &(&1 + 1))}
+  end
+
+  # Whom an attacker goes for: the one it is after while that one lives, else the one the plan says while that one lives,
+  # else one picked at random, first of those nobody else is after.
+  defp prey(s, hunts, %{guid: guid} = attacker, living) do
+    case hunts do
+      %{^guid => %{target: target} = hunt} when is_map_key(living, target) ->
+        hunt
+
+      _ ->
+        others = for {other, hunt} <- hunts, other != guid, do: hunt
+        first = Map.get(s.plan.defend_attacked, :target)
+        named = for {unit, place} <- s.posts, place == first, is_map_key(living, unit), do: unit
+
+        case {named, Map.keys(living) -- for(o <- others, do: o.target), Map.keys(living)} do
+          {[target], _, _} -> new_hunt(attacker, target, others, living)
+          {_, _, []} -> nil
+          {_, [], all} -> new_hunt(attacker, Enum.random(all), others, living)
+          {_, free, _} -> new_hunt(attacker, Enum.random(free), others, living)
+        end
+    end
+  end
+
+  # (`from`: the bearing from its target it stands at. One in reach stays where it is; any other takes the nearest to the
+  # one it comes from that is `@abreast` or more from each of the others at this target, or where they leave no such
+  # place, the one farthest from its neighbour.)
+  defp new_hunt(%{position: {x, _, z} = here} = attacker, target, others, living) do
+    {tx, _, tz} = there = living[target].position
+    from = :math.atan2(x - tx, z - tz)
+    reach = swing_reach(CreatureCombat.auto_attacks(attacker.creature_id, attacker.display_info))
+    step = @abreast / stand_off(reach)
+    taken = for %{target: ^target, from: bearing} <- others, do: bearing
+
+    # (how near the nearest of the others is, as the cosine of the angle between them: the higher the nearer)
+    near = fn bearing ->
+      taken |> Enum.map(&:math.cos(bearing - &1)) |> Enum.max(fn -> -1.0 end)
+    end
+
+    places =
+      for i <- 0..ceil(4 * :math.pi() / step), side <- [1, -1], do: from + side * i * step / 4
+
+    place =
+      if Context.distance(here, there) <= reach,
+        do: from,
+        else:
+          Enum.find(places, &(near.(&1) <= :math.cos(step) + 1.0e-6)) || Enum.min_by(places, near)
+
+    %{
+      target: target,
+      from: place,
+      away: nil,
+      sent_at: nil,
+      swings: 0,
+      swing_at: nil,
+      opened?: false
+    }
+  end
+
+  defp hunt(s, attacker, hunt, living, now) do
+    target = living[hunt.target]
+    away = Context.distance(attacker.position, target.position)
+    opener = opener(s, attacker)
+    attacks = CreatureCombat.auto_attacks(attacker.creature_id, attacker.display_info)
+    reach = swing_reach(attacks)
+
+    cond do
+      attacker.held == :incapacitated ->
+        {[], %{hunt | away: nil}, living}
+
+      attacker.casting? and MapSet.member?(s.opened, attacker.guid) ->
+        {[], hunt, living}
+
+      opener != nil and away <= opener_reach(opener) ->
+        {ms, blows} = opening(opener, attacker.guid, hunt.target)
+        cast = {:cast, attacker.guid, opener.spell, hunt.target, stand: :phases}
+
+        hunt = %{
+          hunt
+          | away: nil,
+            sent_at: nil,
+            opened?: true,
+            swings: hunt.swings + 1,
+            swing_at: now + ms
+        }
+
+        {[{:stop, attacker.guid}, cast | blows], hunt, living}
+
+      away > reach ->
+        # (one that comes nearer, and whose defender has moved less than 1 m since its last order, keeps its way; any
+        # other is sent again, unless it is rooted)
+        nearer? = hunt.away != nil and away < hunt.away - @nearer
+        stands? = hunt.sent_at != nil and Context.distance(hunt.sent_at, target.position) < 1.0
+        hunt = %{hunt | away: away}
+
+        if (nearer? and stands?) or attacker.held == :rooted,
+          do: {[], hunt, living},
+          else:
+            {[
+               {:move_to, attacker.guid,
+                short_of(target.position, attacker.position, hunt, away, reach)}
+             ], %{hunt | sent_at: target.position}, living}
+
+      hunt.swing_at == nil or now >= hunt.swing_at ->
+        %{share: share, shares: shares, every_ms: every} = s.plan.defend_attacked
+        health = left(s, target, Map.get(shares, attacker.creature_id, share))
+        hit = swing(attacker, hunt, attacks) ++ cry(s, hunt) ++ hurt(s, hunt.target, health)
+
+        living =
+          if health == 0,
+            do: Map.delete(living, hunt.target),
+            else: put_in(living[hunt.target].health, health)
+
+        {hit, %{hunt | away: nil, sent_at: nil, swings: hunt.swings + 1, swing_at: now + every},
+         living}
+
+      true ->
+        {[], hunt, living}
+    end
+  end
+
+  # A defender's health after a hit that costs `share` of all it can have (the unit it was started with never dies of it).
+  defp left(s, target, share) do
+    least = if s.plan.defend_starter, do: 1, else: 0
+    max(target.health - max(round(target.max_health * share), 1), least)
+  end
+
+  # The spell this attacker opens with, unless it has cast it.
+  defp opener(s, %{guid: guid, creature_id: creature}) do
+    if not MapSet.member?(s.opened, guid) do
+      wave = s.waves_of[guid]
+
+      Enum.find(s.plan.defend_attacked.spells, fn spell ->
+        spell.creature_id == creature and (spell.waves == nil or wave in spell.waves) and
+          (spell.of_wave == nil or Map.get(s.openings, {wave, creature}, 0) < spell.of_wave)
+      end)
+    end
+  end
+
+  # One that reaches no farther than a swing is cast from where one swings.
+  defp opener_reach(%{spell: spell}) do
+    case BezgelorData.get_spell(spell) do
+      {:ok, %{max_range: range}} when is_number(range) and range > @melee_range -> range
+      _ -> @swing_reach
+    end
+  end
+
+  # How long it stands for the spell, and what each execution that hurts costs its defender, when it comes
+  # (`CastMethod.schedule/2`, the cast's own times).
+  defp opening(%{spell: spell, shares: shares}, attacker, target) do
+    case BezgelorData.get_spell(spell) do
+      {:ok, spell4} ->
+        steps = CastMethod.schedule(spell4, Map.get(spell4, :cast_time) || 0).steps
+
+        hurting =
+          for {%{at: at}, i} <- Enum.with_index(steps),
+              share = Enum.at(shares, i, 0.0),
+              share > 0,
+              do: {at, i, share}
+
+        last = hurting |> List.last({0, nil, 0}) |> elem(1)
+
+        blows =
+          for {at, i, share} <- hurting,
+              blow = %{attacker: attacker, target: target, share: share, last?: i == last},
+              do: {:timer, {:blow, attacker, i}, max(at - @blow_early, 1), blow}
+
+        {max(List.last(steps).at, CastMethod.stand_ms(spell4)), blows}
+
+      _ ->
+        {0, []}
+    end
+  end
+
+  # An execution of an opening spell: it hurts unless the cast was stopped or its caster is dead. One a player fights
+  # meanwhile finishes it.
+  defp blow(s, %{attacker: attacker, target: target, share: share, last?: last?}, ctx) do
+    with true <- Context.casting?(ctx, attacker),
+         %{alive?: true} <- Context.creature(ctx, attacker),
+         %{alive?: true} = view <- Context.creature(ctx, target) do
+      if(last?, do: say_hurt(s, target), else: []) ++ hurt(s, target, left(s, view, share))
+    else
+      _ -> []
+    end
+  end
+
+  # Where it stands to swing, or to shoot.
+  defp short_of({tx, ty, tz}, {_, y, _}, %{from: bearing}, away, reach) do
+    off = stand_off(reach)
+    {tx + :math.sin(bearing) * off, ty + (y - ty) * off / away, tz + :math.cos(bearing) * off}
+  end
+
+  defp stand_off(reach), do: if(reach > @swing_reach, do: reach - 1.0, else: @swing_from)
+
+  # One whose attack reaches farther than a swing (a rifle) attacks from there.
+  defp swing_reach([spell | _]) do
+    case BezgelorData.get_spell(spell) do
+      {:ok, %{max_range: range}} when is_number(range) and range > @melee_range -> range
+      _ -> @swing_reach
+    end
+  end
+
+  defp swing_reach([]), do: @swing_reach
+
+  # (the auto-attacks of its model with what it holds, in turn, as in a fight)
+  defp swing(_attacker, _hunt, []), do: []
+
+  defp swing(attacker, hunt, attacks),
+    do: [{:cast, attacker.guid, Enum.at(attacks, rem(hunt.swings, length(attacks))), hunt.target}]
+
+  # The one attacked cries out at the first swing; where the record names spells, at the last blow of one.
+  defp cry(%{plan: %{defend_attacked: %{spells: []}}} = s, %{swings: 0, target: target}),
+    do: say_hurt(s, target)
+
+  defp cry(_s, _hunt), do: []
+
+  defp say_hurt(%{plan: %{defend_attacked: %{text_ids: [_ | _] = texts}}, posts: posts}, target) do
+    case Enum.at(texts, Map.get(posts, target, 0)) do
+      [_ | _] = own -> [{:say, target, {:text_id, Enum.random(own)}}]
+      _ -> []
+    end
+  end
+
+  defp say_hurt(_s, _target), do: []
+
+  # (it can be hurt again for the hit that kills it)
+  defp hurt(_s, target, 0),
+    do: [{:set_flags, target, %{invulnerable: false}}, {:set_health, target, 0}]
+
+  # One at work stands up for it, weapon in hand; the timer of its last hit puts it to work again.
+  defp hurt(%{plan: %{defend_works: %{back_ms: ms}}}, target, health),
+    do: [
+      {:set_health, target, health},
+      {:show_fight, target, true},
+      {:timer, {:work, target}, Holdout.scale(ms)}
+    ]
+
+  defp hurt(_s, target, health), do: [{:set_health, target, health}]
+
+  # (held: who comes into view later sees them at work too)
+  defp work(%{plan: %{defend_works: %{emote: emote}}}, unit, ctx) do
+    case Context.creature(ctx, unit) do
+      %{alive?: true} ->
+        [{:show_fight, unit, false}, {:stand_state, unit, @emote_state, emote, :held}]
+
+      _ ->
+        []
+    end
+  end
+
   # Where a quest's defenders look: the unit it starts with, else its place.
   defp look_at(starter, position, ctx) do
-    case for(unit <- Enum.take(starter, 1), %{position: at} <- [Context.creature(ctx, unit)], do: at) do
+    case for(
+           unit <- Enum.take(starter, 1),
+           %{position: at} <- [Context.creature(ctx, unit)],
+           do: at
+         ) do
       [at] -> at
       [] -> position
     end
@@ -160,6 +655,21 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
 
   defp starter(_plan, _position, _ctx), do: []
 
+  # Those of `players` who are alive and have no Vigor get it, in a holdout that gives it.
+  defp vigor(s, players, ctx) do
+    for guid <- players,
+        vigor?(s),
+        match?(%{alive?: true}, Context.player(ctx, guid)),
+        not Context.has_aura?(ctx, guid, @vigor),
+        do: {:apply_aura, guid, @vigor}
+  end
+
+  defp no_vigor(s, players),
+    do: if(vigor?(s), do: for(guid <- players, do: {:remove_aura, guid, @vigor}), else: [])
+
+  # (only a quest's record names it)
+  defp vigor?(s), do: Map.get(s.plan, :vigor?, false)
+
   # Shown as in use to `players`, or free again: the client draws no marker over a unit in use and offers no use of it.
   # The recording of "Gallow's Departed" shows Chronicler Holt so while it runs.
   defp starter_in_use(s, players, in_use?) do
@@ -167,6 +677,12 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
         player <- players,
         do: {:packet, player, %ServerUnitInUse{unit_id: unit, in_use: in_use?}}
   end
+
+  # As it starts: its running look, until the end or as long as that look lasts.
+  defp starter_looks(%{look: %{ms: ms}} = plan) when is_integer(ms),
+    do: starter_look(plan, :running) ++ [{:timer, :look_over, Holdout.scale(ms)}]
+
+  defp starter_looks(plan), do: starter_look(plan, :running)
 
   defp starter_look(%{look: %{} = look, start: {_how, creature_id}}, now),
     do: [{:keep_stand_state, {:creature_id, creature_id}, Map.fetch!(look, now)}]
@@ -226,12 +742,20 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
   # Who took the quest can stand well away from where its attackers come in (Kit Brinny, 33 m): they follow 80 m from
   # there, not the default 40 m, and farther by the distance from the place to the farthest point they come from
   # ("Gallow's Departed": 39 m), so that they reach a player at the run's edge on the far side.
-  defp leash(plan),
-    do:
-      if(Holdout.quest?(plan),
-        do: [{:set_leash, {:spawned, :wave}, Holdout.leave_range() + farthest_point(plan)}],
-        else: []
-      )
+  defp leash(plan) do
+    if Holdout.quest?(plan) do
+      leash = [{:set_leash, {:spawned, :wave}, Holdout.leave_range() + farthest_point(plan)}]
+      # (those who go for the defenders start no fight with a player)
+      if hunted?(plan),
+        do: [{:set_flags, {:spawned, :wave}, %{passive: true}} | leash],
+        else: leash
+    else
+      []
+    end
+  end
+
+  # Do its attackers go for the defenders?
+  defp hunted?(plan), do: Map.get(plan, :defend_attacked) != nil
 
   # How far the farthest point a quest's attackers come from lies from its place, on the ground (0 when they all come
   # in at the place).
@@ -250,12 +774,19 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
   defp on_ground({x, z}), do: [{x, z}]
   defp on_ground({x, _y, z}), do: [{x, z}]
 
-  # A quest's attackers are sent at those who take part, not at whoever is nearest to where they come in (the town's
-  # bank is nearer to the north point of "Gallow's Departed" than the coffin). One with nobody left to fight (dead,
+  # A quest's attackers, unless they go for its defenders, are sent at those who take part, not at whoever is nearest
+  # to where they come in (the town's bank is nearer to the north point of "Gallow's Departed" than the coffin). One with nobody left to fight (dead,
   # out of the zone or out of reach) goes back there and can be sent again by the area check: that point can be too far
   # from the marker for it to notice a player there.
   defp engage(s),
-    do: if(Holdout.quest?(s.plan), do: [{:engage, {:spawned, :wave}, MapSet.to_list(s.participants)}], else: [])
+    do:
+      if(Holdout.quest?(s.plan) and not hunted?(s.plan),
+        do: [{:engage, {:spawned, :wave}, MapSet.to_list(s.participants)}],
+        else: []
+      )
+
+  # Those who go for the defenders do so as they appear, not at the next look (the timer of one name is one timer).
+  defp set_out(s), do: if(hunted?(s.plan), do: [{:timer, :attack_defenders, 1}], else: [])
 
   @impl true
   def on_timer({:line, _index}, line, ctx), do: [say(line, state(ctx))]
@@ -277,6 +808,8 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
 
   def on_timer(:wave, _data, ctx), do: release_wave(state(ctx), ctx)
 
+  def on_timer(:look_over, _data, ctx), do: starter_look(state(ctx).plan, :idle)
+
   def on_timer(:defenders_cast, _data, ctx), do: defenders_cast(state(ctx))
 
   def on_timer(:status, _data, ctx) do
@@ -284,7 +817,64 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
     if s.done, do: :ok, else: status(s, ctx)
   end
 
-  def on_timer({:defender_off, unit}, to, ctx),
+  def on_timer(:defenders_come, _data, ctx), do: defenders_come(state(ctx), ctx)
+
+  def on_timer({:defender_there, unit}, i, ctx),
+    do: defender_there(state(ctx).plan.defend_arrive, unit, i)
+
+  def on_timer(:attack_defenders, _data, ctx) do
+    s = state(ctx)
+    if s.done, do: :ok, else: attack_defenders(s, ctx)
+  end
+
+  def on_timer({:blow, _attacker, _execution}, blow, ctx) do
+    s = state(ctx)
+    if s.done, do: :ok, else: blow(s, blow, ctx)
+  end
+
+  def on_timer({:work, unit}, _data, ctx) do
+    s = state(ctx)
+    if s.done, do: :ok, else: work(s, unit, ctx)
+  end
+
+  def on_timer(:mend, _data, ctx) do
+    s = state(ctx)
+    if s.done, do: :ok, else: made_whole(s, ctx, :mend)
+  end
+
+  def on_timer(:alarm, _data, ctx) do
+    s = state(ctx)
+
+    for unit <- protected(s, ctx),
+        not s.done,
+        match?(%{alive?: true}, Context.creature(ctx, unit)),
+        do: {:show_fight, unit, true}
+  end
+
+  def on_timer({:defender_off, unit}, to, ctx) do
+    %{world: world, defend_works: works, defend_leave: %{speed: speed}} = state(ctx).plan
+    rise = if works, do: [{:stand_state, unit, @stand_state, 0, :held}], else: []
+
+    case Context.creature(ctx, unit) do
+      %{position: from} ->
+        [first | more] = legs(world, from, to)
+        # (each leg as the one before ends)
+        {later, _} =
+          Enum.map_reduce(Enum.with_index(more, 1), {first, leg_ms(from, first, speed)}, fn {leg,
+                                                                                             i},
+                                                                                            {last,
+                                                                                             ms} ->
+            {{:timer, {:defender_leg, unit, i}, ms, leg}, {leg, ms + leg_ms(last, leg, speed)}}
+          end)
+
+        rise ++ [{:move_to, unit, first, speed} | later]
+
+      _ ->
+        []
+    end
+  end
+
+  def on_timer({:defender_leg, unit, _i}, to, ctx),
     do: [{:move_to, unit, to, state(ctx).plan.defend_leave.speed}]
 
   # The defenders who ran off at the end are there: the run is over, and they go with it (`on_unload/1`).
@@ -292,7 +882,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
 
   def on_timer(:attackers, spawns, ctx) do
     s = state(ctx)
-    {spawns ++ leash(s.plan) ++ engage(s), %{s | coming: false}}
+    {spawns ++ leash(s.plan) ++ engage(s) ++ set_out(s), %{s | coming: false}}
   end
 
   def on_timer(:time_up, _data, ctx) do
@@ -312,7 +902,10 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
       end)
 
     left = Enum.filter(left, &(Context.player(ctx, &1) != nil))
-    leave_packets = for(guid <- left, do: {:packet, guid, ending(s, :fail_leave_area)}) ++ starter_in_use(s, left, false)
+
+    leave_packets =
+      for(guid <- left, do: {:packet, guid, ending(s, :fail_leave_area)}) ++
+        starter_in_use(s, left, false) ++ no_vigor(s, left)
 
     come = for guid <- arrivals(s, ctx), guid not in stay, do: guid
     s = %{s | participants: MapSet.new(stay ++ come)}
@@ -321,8 +914,13 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
       {actions, s} = finish(s, :fail_leave_area, ctx, notify: false)
       {leave_packets ++ actions, s}
     else
-      joined = for(guid <- come, do: {:packet, guid, status_packet(s, ctx)}) ++ starter_in_use(s, come, true)
-      {leave_packets ++ joined ++ engage(s) ++ [{:timer, :area, @area_check_ms}], s}
+      joined =
+        for(guid <- come, do: {:packet, guid, status_packet(s, ctx)}) ++
+          starter_in_use(s, come, true)
+
+      {leave_packets ++
+         joined ++ vigor(s, s.participants, ctx) ++ engage(s) ++ [{:timer, :area, @area_check_ms}],
+       s}
     end
   end
 
@@ -431,7 +1029,8 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
       guid in Context.spawned(ctx, :defend) ->
         s = %{s | defend_dead: MapSet.put(s.defend_dead, guid)}
 
-        if MapSet.size(s.defend_dead) >= length(Context.spawned(ctx, :defend)),
+        # (not by their number: a body that is gone is not among the spawned any more)
+        if Enum.all?(Context.spawned(ctx, :defend), &MapSet.member?(s.defend_dead, &1)),
           do: finish(s, :fail_defence_death, ctx),
           else: {[], s}
 
@@ -453,7 +1052,9 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
             # (never later than the window's clock says)
             now = now(ctx)
             pause = min(Holdout.clear_pause_ms(s.plan), max(s.next_wave_at - now, 0))
-            {cleared_lines(s) ++ [{:timer, :wave, pause}], %{s | next_wave_at: now + pause}}
+
+            {cleared_lines(s) ++ mend(s) ++ [{:timer, :wave, pause}],
+             %{s | next_wave_at: now + pause}}
         end
 
       true ->
@@ -485,7 +1086,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
       come =
         if delay > 0,
           do: [{:timer, :attackers, delay, spawns}],
-          else: spawns ++ leash(s.plan) ++ engage(s)
+          else: spawns ++ leash(s.plan) ++ engage(s) ++ set_out(s)
 
       boss = Holdout.boss_wave?(s.plan, s.wave)
       scene = poses(s) ++ lines(s.plan, {:wave, s.wave})
@@ -527,8 +1128,9 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
   end
 
   # From its record's point.
-  defp spawn_attacker(_s, creature, {_x, _y, _z} = point, _place),
-    do: {:spawn, creature, point, own_level(%{tag: :wave}, creature)}
+  defp spawn_attacker(s, creature, {_x, _y, _z} = point, _place),
+    do:
+      {:spawn, creature, point, own_level(Map.put(floor_there(s, point), :tag, :wave), creature)}
 
   # (on the ground there, at the holdout's height where the terrain is not near it)
   defp spawn_attacker(s, creature, {x, z}, _place) do
@@ -539,7 +1141,18 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
   # (a quest's come in beside its place, at its height: the terrain can lie under the floor of a building)
   defp spawn_attacker(s, creature, nil, place) do
     soldier? = not Holdout.quest?(s.plan)
-    {:spawn, creature, place, own_level(%{tag: :wave, aggro: soldier?, ground: soldier?}, creature)}
+    opts = if soldier?, do: %{aggro: true, ground: true}, else: floor_there(s, place)
+    {:spawn, creature, place, own_level(Map.put(opts, :tag, :wave), creature)}
+  end
+
+  # The floor of a building, where a dead flyer comes to rest: the point's height, unless the terrain is there.
+  defp floor_there(s, {x, y, z}) do
+    world = Map.get(s.plan, :world)
+
+    case world && Terrain.height_at(world, x, z) do
+      ground when is_number(ground) and abs(ground - y) <= 2.0 -> %{}
+      _ -> %{floor: y}
+    end
   end
 
   # Can a participant attack the creature? The data tags a wave's creatures by the mission's description, and
@@ -586,7 +1199,12 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
 
     free = starter_in_use(s, notify, false) ++ starter_look(s.plan, :idle)
 
-    {ends ++ free ++ rewards ++ clean_up(s, reason) ++ [{:cancel_timers} | defenders_go(s, ctx)],
+    {ends ++
+       free ++
+       no_vigor(s, s.participants) ++
+       rewards ++
+       clean_up(s, reason) ++
+       defenders_rise(s) ++ starter_let_go(s, ctx) ++ [{:cancel_timers} | defenders_go(s, ctx)],
      %{s | done: true, mode: :inactive}}
   end
 
@@ -598,13 +1216,50 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
           %{alive?: true, position: from} <- [Context.creature(ctx, unit)],
           do: {unit, off_to(leave, from, s.position)}
 
-    ms = Enum.max(for({unit, to} <- runs, do: run_ms(ctx, unit, to, leave.speed)), fn -> 0 end)
+    # (each at its place's time)
+    offs =
+      for {unit, to} <- runs,
+          do:
+            {unit, to, Holdout.scale(max(Enum.at(leave.after_ms, Map.get(s.posts, unit, 0)), 1)),
+             run_ms(ctx, unit, to, leave.speed)}
 
-    moves = for {unit, to} <- runs, do: {:timer, {:defender_off, unit}, Holdout.scale(leave.after_ms), to}
-    moves ++ [{:timer, :defenders_gone, Holdout.scale(leave.after_ms) + ms}]
+    # (who works is at it until it goes)
+    work = if s.plan.defend_works, do: Enum.flat_map(runs, &work(s, elem(&1, 0), ctx)), else: []
+
+    gone = Enum.max(for({_, _, off, ms} <- offs, do: off + ms), fn -> 1 end)
+
+    work ++
+      for({unit, to, off, _} <- offs, do: {:timer, {:defender_off, unit}, off, to}) ++
+      [{:timer, :defenders_gone, gone}]
   end
 
   defp defenders_go(_s, _ctx), do: [{:finish}]
+
+  # The way of one who runs off: straight, or where the terrain is far from that line (the client lowers a moving unit by
+  # 2 m at most), in legs of `@leg` or less, each to the terrain there.
+  defp legs(world, {x, y, z} = from, {tx, ty, tz} = to) do
+    n = max(ceil(Context.distance(from, to) / @leg), 1)
+
+    between =
+      for i <- 1..(n - 1)//1,
+          part = i / n,
+          {lx, ly, lz} = {x + (tx - x) * part, y + (ty - y) * part, z + (tz - z) * part} do
+        case Terrain.height_at(world, lx, lz) do
+          # (not under the floor of a building)
+          ground when is_number(ground) and abs(ground - ly) <= @hollow ->
+            {abs(ground - ly), {lx, ground, lz}}
+
+          _ ->
+            {0.0, {lx, ly, lz}}
+        end
+      end
+
+    if Enum.any?(between, fn {off, _} -> off > 1.5 end),
+      do: Enum.map(between, &elem(&1, 1)) ++ [to],
+      else: [to]
+  end
+
+  defp leg_ms(from, to, speed), do: max(round(1000 * Context.distance(from, to) / speed), 1)
 
   # Where a defender runs to: the plan's point, or that far straight out from the place.
   defp off_to(%{to: {_, _, _} = to}, _from, _place), do: to

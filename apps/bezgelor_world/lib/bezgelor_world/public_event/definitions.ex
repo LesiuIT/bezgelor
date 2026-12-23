@@ -45,7 +45,9 @@ defmodule BezgelorWorld.PublicEvent.Definitions do
       ServerQuestSpellShortcut with reason 3 (a public event objective) and the
       objective's id as its source, the zone accepts a cast of the spell with the
       quest ability key, and a cast that reached one of the listed creatures
-      credits the objective once per such creature.
+      credits the objective once per such creature. With `"once_per_unit": true` the
+      credit is once per unit (a unit reached again credits nothing); each unit of
+      a listed creature is its own credit.
     * `script_activates` - objectives of the sequence that do not activate by themselves when the step before
       them is done: a script activates them (`{:public_event, :activate, ...}`) when their moment comes (a
       gather objective that waits for the group to be carried to its room). The sequence goes on from them.
@@ -77,6 +79,8 @@ defmodule BezgelorWorld.PublicEvent.Definitions do
       against `thresholds` (a dungeon; see `PublicEvent.medal_tier/2`);
       `hold_unless_failed` - optional
       objectives that succeed at the end unless a script failed them;
+      `hidden_challenges` - challenges the group never sees: they stay Inactive (the tracker draws only
+      Active objectives) while a script may fail them, and succeed at the end unless failed (opt-in);
     * `resource_pool` - `[objective_id]`: objectives the client table types otherwise (a ScriptWithoutCount, or any
       counting type) but that the event shows as a meter: the engine reads them as a ResourcePool (type 21), the
       unit they name stands for the meter, and a script drains it with `{:public_event, :drain, ...}`
@@ -131,7 +135,8 @@ defmodule BezgelorWorld.PublicEvent.Definitions do
     * `cooldown_ms` - before a proximity or zone event can start again
       (default #{60_000}).
     * `idle_reset_ms` - an event nobody is in ends quietly after this
-      (default #{180_000}).
+      (default #{180_000}; an instance's event #{3_600_000}, so that it never ends before the
+      empty instance unloads, `BezgelorWorld.Instances.Rules.empty_unload_ms/0`).
   """
 
   require Logger
@@ -252,6 +257,7 @@ defmodule BezgelorWorld.PublicEvent.Definitions do
       medal: Map.get(%{"bonus" => :bonus, "points" => :points}, e["medal"], :contribution),
       bonus: e["bonus"] || [],
       hold_unless_failed: e["hold_unless_failed"] || [],
+      hidden_challenges: e["hidden_challenges"] || [],
       enter: e["enter"] || [],
       enter_zones: int_map(e["enter_zones"], & &1),
       early_kills: e["early_kills"] || [],
@@ -273,12 +279,15 @@ defmodule BezgelorWorld.PublicEvent.Definitions do
         end),
       run: parse_run(e["run"]),
       cooldown_ms: e["cooldown_ms"] || 60_000,
-      idle_reset_ms: e["idle_reset_ms"] || 180_000
+      idle_reset_ms: e["idle_reset_ms"] || idle_reset_ms(e["scope"])
     }
     |> Enum.reject(fn {_k, v} -> is_nil(v) end)
     |> Map.new()
     |> with_stage_spawns()
   end
+
+  defp idle_reset_ms("instance"), do: 3_600_000
+  defp idle_reset_ms(_scope), do: 180_000
 
   # A run whose `main_event_data` places its stages' units (`BezgelorData.LiveEventStages`): the stage
   # spawns become the definition's `objective_spawns`, measured from its anchor, so each stage's units
@@ -330,7 +339,12 @@ defmodule BezgelorWorld.PublicEvent.Definitions do
     }
   end
 
-  defp ability(a), do: %{spell4_id: a["spell4_id"], creatures: a["creatures"] || []}
+  defp ability(a),
+    do: %{
+      spell4_id: a["spell4_id"],
+      creatures: a["creatures"] || [],
+      once_per_unit: a["once_per_unit"] == true
+    }
 
   defp int_map(nil, _fun), do: %{}
   defp int_map(map, fun), do: Map.new(map, fn {k, v} -> {String.to_integer(k), fun.(v)} end)
@@ -355,19 +369,24 @@ defmodule BezgelorWorld.PublicEvent.Definitions do
       main_event_objective: run["main_event_objective"],
       main_event_data: run["main_event_data"],
       time_goals: int_map(run["time_goals"], & &1),
+      units: int_map(run["units"], & &1),
       redraw: run["redraw"] != false,
       reward: reward(run["reward"])
     }
   end
 
-  # The amounts a run pays when it is completed, as data (`ColdCash` is CurrencyType 9).
+  # The amounts a run pays when it is completed, by its medal, as data (`ColdCash` is CurrencyType 9):
+  # `bronze`, `silver` and `gold` (`Run.payout/2`).
   defp reward(nil), do: nil
 
   defp reward(reward) do
     %{
       "currency" => reward["currency"],
-      "station" => reward["station"],
-      "main_event" => reward["main_event"]
+      "bronze" => reward["bronze"],
+      "silver" => reward["silver"],
+      "gold" => reward["gold"],
+      "omnibits" => reward["omnibits"],
+      "items" => reward["items"]
     }
     |> Enum.reject(fn {_k, v} -> is_nil(v) end)
     |> Map.new()
