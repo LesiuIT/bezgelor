@@ -16,7 +16,8 @@ defmodule BezgelorWorld.PropBindings do
 
   `apply/2` sets `active_prop_id` on the spawn definitions of a world that a binding names
   (same creature, within 0.05 m) and that have none. A binding can move the unit onto
-  the prop and use a display that matches its furniture. Missing file: no bindings.
+  the prop and use a display that matches its furniture; and it can give the unit the whole
+  rotation of a prop that lies on its side (`rotation`). Missing file: no bindings.
   """
 
   require Logger
@@ -58,6 +59,11 @@ defmodule BezgelorWorld.PropBindings do
 
   # A unit placed by rule beside its prop (Deradune's Tanking teleporters, 71103, designed at the
   # quest marker) stands where the prop is, facing as it does.
+  # (a binding with `rotation`: the unit has the prop's whole rotation, as 45 of the 84 captured units bound to a prop
+  # of world 1061 tilted by 30 degrees or more have)
+  defp move(spawn_def, %{move_to: [_, _, _] = to, rotation: [_, _, _] = rotation}),
+    do: %{spawn_def | position: to} |> Map.put(:rotation, rotation)
+
   defp move(spawn_def, %{move_to: [_, _, _] = to, yaw: yaw}),
     do: %{spawn_def | position: to} |> Map.put(:rotation, [yaw, 0.0, 0.0])
 
@@ -118,6 +124,7 @@ defmodule BezgelorWorld.PropBindings do
         active_prop_id: b["active_prop_id"],
         move_to: b["move_to"] && Enum.map(b["move_to"], &(&1 * 1.0)),
         yaw: (b["yaw"] || 0) * 1.0,
+        rotation: b["rotation"] && Enum.map(b["rotation"], &(&1 * 1.0)),
         display_info: b["display_info"]
       }
     end)

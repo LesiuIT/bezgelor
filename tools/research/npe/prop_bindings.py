@@ -364,12 +364,41 @@ def pad_bindings(index_path):
 # model; Jabbithole's users saw the unit at the prop's place, (-4815, -959, -376). Unbound, the client drew the
 # corpse twice, one inside the other, and the prop's body blocked the use (a line of sight error, report 2320,
 # #1300). Bound and moved onto the prop, as Elderoot is.
+#
+# The Portable Generators of "Brawn and Brains" (56099 to 56102) are drawn with PRP_ArkShip_GeneratorSmall_000
+# (Creature2DisplayInfo 28834). Their designed spawns stand at the quest's markers, and the map has a generator of that
+# model there, on its side and with its cables (three at the marker, the fifth pillar's 1.3 m off): the recording of the
+# quest shows the unit so (Mirta, https://www.youtube.com/watch?v=s-BcN7FxYtI&t=514). Unbound, the client drew an
+# upright one through it. Bound, as above.
 # creature -> (world, map prefix, prop model, how far the prop may be, what the unit is drawn as, the thing).
+#
+# A prop that does not stand upright gives its unit the whole rotation (`rotation`: yaw, pitch, roll), as the captures
+# have it for more than half: of the 84 captured units of world 1061 bound to a prop tilted by 30 degrees or more,
+# 45 carry exactly this one
+# (`spawn_rotation`).
 PROP_UNITS = {
     26211: (22, 'map/western/western.', 'PRP_Corpse_Meomoth_Exotic_000.m3', 2.0, 'the mammodin corpse', 'corpse'),
     36247: (990, 'map/eastern/eastern.', 'Cine_EverstarGrove_ElderrootAwakened_EXPORT_elderoot.m3', 75.0,
             'the whole tree', 'tree'),
+    **{cid: (1061, 'map/newcentral/newcentral.', 'PRP_ArkShip_GeneratorSmall_000.m3', 2.0, 'a small generator', 'generator')
+       for cid in (56099, 56100, 56101, 56102)},
 }
+
+
+def spawn_rotation(quat):
+    """The rotation (yaw, pitch, roll) a unit has that lies as a prop of rotation `quat` (x, y, z, w)."""
+    n = math.sqrt(sum(v * v for v in quat))
+    x, y, z, w = (v / n for v in quat)
+    turn = math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)) + math.pi
+    pitch = math.asin(max(-1.0, min(1.0, -2 * (y * z - w * x))))
+    roll = math.atan2(2 * (x * y + w * z), 1 - 2 * (x * x + z * z))
+    return [round(math.atan2(math.sin(turn), math.cos(turn)), 4), round(pitch, 4), round(roll, 4)]
+
+
+def tilted(quat):
+    """Does a prop of this rotation stand otherwise than upright (by more than a degree)?"""
+    x, y, z, w = quat
+    return math.hypot(x, z) > math.sin(math.radians(0.5)) * math.sqrt(x * x + y * y + z * z + w * w)
 
 
 def prop_unit_bindings(index_path):
@@ -387,7 +416,8 @@ def prop_unit_bindings(index_path):
             d, pid, r = near[0]
             out.append({'world_id': world, 'creature_id': cid, 'position': s['position'],
                         'active_prop_id': pid, 'prop': pid, 'prop_model': model,
-                        'move_to': [round(v, 3) for v in r[0]], 'yaw': r[3], 'provenance': 'derived',
+                        'move_to': [round(v, 3) for v in r[0]], 'yaw': r[3], **({'rotation': spawn_rotation(r[4])} if tilted(r[4]) else {}),
+                        'provenance': 'derived',
                         'basis': 'Designed spawn of %d (%s); the unit is drawn as %s and the map prop %d '
                                  '(%s), %.1f m away, is that %s: it is bound to it and moved onto it, so the '
                                  'client draws one %s, the unit' % (cid, s.get('basis', ''), drawn_as, pid, model, d,

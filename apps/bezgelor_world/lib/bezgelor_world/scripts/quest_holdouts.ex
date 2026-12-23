@@ -25,7 +25,7 @@ defmodule BezgelorWorld.Scripts.QuestHoldouts do
   A player whose client can still be on the loading screen (`BezgelorWorld.Zone.Arrival`) does not start one by standing
   at its place.
   """
-  use BezgelorWorld.Script, map: [51, 1061]
+  use BezgelorWorld.Script, map: [22, 51, 1061]
 
   alias BezgelorData.QuestHoldouts
   alias BezgelorWorld.Path.Holdout
@@ -126,7 +126,9 @@ defmodule BezgelorWorld.Scripts.QuestHoldouts do
           rested?(s.greeted[h.objective_id], now(ctx)),
           do: h
 
-    greetings = for {h, guids} <- here, h in greeted, action <- lines(h, :approach, guids), do: action
+    greetings =
+      for {h, guids} <- here, h in greeted, action <- lines(h, :approach, guids), do: action
+
     near = for {h, [_ | _] = guids} <- here, into: %{}, do: {h.objective_id, guids}
     said = for h <- greeted, into: s.greeted, do: {h.objective_id, now(ctx)}
     {muttered, mutters} = mutter(ctx, s.mutters)
@@ -231,7 +233,8 @@ defmodule BezgelorWorld.Scripts.QuestHoldouts do
   # Each line on a timer of its own (two of one text are both said); `to` are the players a Datachron call goes to.
   defp lines(h, on, to) do
     for {%{on: ^on} = line, i} <- Enum.with_index(h.lines),
-        do: {:timer, {:line, h.objective_id, i}, Holdout.scale(line.at_ms), Map.put(line, :to, to)}
+        do:
+          {:timer, {:line, h.objective_id, i}, Holdout.scale(line.at_ms), Map.put(line, :to, to)}
   end
 
   # One line at a time, at random, from each who mutters (`chatter`): `due` is when each speaks next, forgotten when
