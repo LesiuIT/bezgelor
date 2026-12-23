@@ -6292,7 +6292,8 @@ defmodule BezgelorWorld.Zone.Instance do
 
   defp respawn_creature(state, guid) do
     state = release_riders(state, guid)
-    state = %{state | zone_creatures: Creatures.respawn(state.zone_creatures, guid)}
+    players = fn -> state |> player_positions() |> Map.values() end
+    state = %{state | zone_creatures: Creatures.respawn(state.zone_creatures, guid, players)}
 
     # Its next life starts with no caster: the last life's cooldowns, charges and casts go with it, and the
     # zone does not keep a caster for every creature that ever cast. (A dead creature keeps its own until
