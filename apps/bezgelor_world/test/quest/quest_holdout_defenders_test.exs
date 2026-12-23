@@ -8,7 +8,7 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
   """
   use BezgelorWorld.ScriptCase, async: false
 
-  alias BezgelorData.QuestHoldouts
+  alias BezgelorData.{QuestHoldouts, Store}
   alias BezgelorProtocol.PacketReader
   alias BezgelorWorld.{CreatureProperties, Faction}
   alias BezgelorWorld.Quest.MemoryStore
@@ -63,6 +63,8 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
   @fail_defence 2
   @script_cancel 8
   @patience 30_000
+  # "[Holdout Buff] Vigor"
+  @vigor 33_794
   # CCState
   @stun 0
   @root 2
@@ -267,6 +269,23 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
       assert eventually(fn -> defenders(zone) == [] end, @patience)
       assert eventually(fn -> objectives(id) == [0, 0, 0, 1, 0] end, @patience)
       assert eventually(fn -> script(zone, "PathHoldout") == nil end, @patience)
+    end
+
+    test "who takes part has the holdout's Vigor from its start to its end, and heals by it", %{id: id, zone: zone} do
+      {guid, _unit} = ready(zone, id)
+      has? = fn -> Enum.any?(Map.get(info(zone, guid), :auras) || %{}, fn {_, aura} -> aura.spell4_id == @vigor end) end
+      refute has?.()
+      run(zone, record(), guid)
+      assert eventually(has?, @patience)
+
+      # ("[Holdout Buff] Vigor - Heal over time": 50 health every 2 s, no end of its own)
+      assert [%{effectType: 10, tickTime: 2_000, dataBits01: 50} = heal] = Store.get_spell4_effects(@vigor)
+      assert Map.get(heal, :durationTime, 0) == 0
+      await_defenders(zone, 3)
+      win(zone, guid)
+      assert ending() == {@event, @success}
+      assert eventually(fn -> not has?.() end, @patience)
+      assert script_errors(zone) == []
     end
 
     test "their death loses it, and they go", %{id: id, zone: zone} do
@@ -748,6 +767,9 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
       _ -> false
     end)
   end
+
+  defp info({world, instance}, guid),
+    do: :sys.get_state(Instance.via_tuple(world, instance)).player_info[guid]
 
   defp change({world, instance}, fun) do
     :sys.replace_state(Instance.via_tuple(world, instance), fn state ->

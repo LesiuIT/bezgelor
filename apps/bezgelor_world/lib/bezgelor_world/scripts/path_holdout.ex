@@ -37,6 +37,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
       them. A creature's own AI fights players only, so this script walks them there, has them swing, and takes the
       health the swings cost (`attack_defenders/2`). One can open with a spell of its own, whose telegraph the players see;
       the one attacked can be the unit it was started with; and those attacked can be whole again after each wave;
+    * who takes part has "Vigor" (Spell4 33794, "[Holdout Buff]", 50 health every 2 s) from its start to its end;
     * the map's scripts are told of the end (`{:quest_holdout_ended, objective_id}`): its reason and its players.
   """
   use BezgelorWorld.Script, name: "PathHoldout"
@@ -59,6 +60,8 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
   alias BezgelorWorld.Zone.CreatureCombat
 
   @area_check_ms 2_000
+  # "[Holdout Buff] Vigor - Heal over time": it lasts until it is taken off.
+  @vigor 33_794
   # How often the attackers who go for the defenders are looked at.
   @hunt_ms 500
   # Where one stands to swing at a defender, and how near it must be to swing (m).
@@ -119,7 +122,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
       defend ++
         scene(plan, position) ++
         [{:timer, :wave, Holdout.initial_delay_ms(plan)}, {:timer, :area, @area_check_ms}] ++
-        limit ++ status(state, ctx) ++ starter_in_use(state, state.participants, true) ++ starter_looks(plan)
+        limit ++ status(state, ctx) ++ vigor(state, state.participants, ctx) ++ starter_in_use(state, state.participants, true) ++ starter_looks(plan)
 
     {actions, state}
   end
@@ -459,6 +462,17 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
 
   defp starter(_plan, _position, _ctx), do: []
 
+  # Those of `players` in a quest's holdout who are alive and have no Vigor get it (again after a death, which took it).
+  defp vigor(s, players, ctx) do
+    for guid <- players,
+        Holdout.quest?(s.plan),
+        match?(%{alive?: true}, Context.player(ctx, guid)),
+        not Context.has_aura?(ctx, guid, @vigor),
+        do: {:apply_aura, guid, @vigor}
+  end
+
+  defp no_vigor(s, players), do: if(Holdout.quest?(s.plan), do: for(guid <- players, do: {:remove_aura, guid, @vigor}), else: [])
+
   # Shown as in use to `players`, or free again: the client draws no marker over a unit in use and offers no use of it.
   # The recording of "Gallow's Departed" shows Chronicler Holt so while it runs.
   defp starter_in_use(s, players, in_use?) do
@@ -636,7 +650,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
       end)
 
     left = Enum.filter(left, &(Context.player(ctx, &1) != nil))
-    leave_packets = for(guid <- left, do: {:packet, guid, ending(s, :fail_leave_area)}) ++ starter_in_use(s, left, false)
+    leave_packets = for(guid <- left, do: {:packet, guid, ending(s, :fail_leave_area)}) ++ starter_in_use(s, left, false) ++ no_vigor(s, left)
 
     come = for guid <- arrivals(s, ctx), guid not in stay, do: guid
     s = %{s | participants: MapSet.new(stay ++ come)}
@@ -646,7 +660,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
       {leave_packets ++ actions, s}
     else
       joined = for(guid <- come, do: {:packet, guid, status_packet(s, ctx)}) ++ starter_in_use(s, come, true)
-      {leave_packets ++ joined ++ engage(s) ++ [{:timer, :area, @area_check_ms}], s}
+      {leave_packets ++ joined ++ vigor(s, s.participants, ctx) ++ engage(s) ++ [{:timer, :area, @area_check_ms}], s}
     end
   end
 
@@ -911,7 +925,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
 
     free = starter_in_use(s, notify, false) ++ starter_look(s.plan, :idle)
 
-    {ends ++ free ++ rewards ++ clean_up(s, reason) ++ defenders_rise(s) ++ starter_let_go(s, ctx) ++ [{:cancel_timers} | defenders_go(s, ctx)],
+    {ends ++ free ++ no_vigor(s, s.participants) ++ rewards ++ clean_up(s, reason) ++ defenders_rise(s) ++ starter_let_go(s, ctx) ++ [{:cancel_timers} | defenders_go(s, ctx)],
      %{s | done: true, mode: :inactive}}
   end
 

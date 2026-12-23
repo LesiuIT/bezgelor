@@ -5892,6 +5892,14 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   shows the attackers of one wave at two defenders, not always the nearest.
   Where: `BezgelorData.QuestHoldouts` (`arrive`, `attacked`), `Scripts.PathHoldout` (`defenders_come/2`,
   `attack_defenders/2`). Status: designed.
+- **Who takes part in a quest holdout has "Vigor" (2026-12-23):** Spell4 33794 "[Holdout Buff] Vigor - Heal over time",
+  50 health every 2 s with no end of its own, from the start (or their joining) to the end, their death or their leaving. In three
+  recordings: its icon (UI_ss_knckdwnsgl) comes to the player's buffs with "Holdout starting!" and is gone after the
+  victory in "Brawn and Brains" (https://www.youtube.com/watch?v=s-BcN7FxYtI&t=517, with heals of 50 and 52) and stands
+  there through "A Vigilant Defense" (https://www.youtube.com/watch?v=jI__2rhHVUw&t=16792), and a player of full health
+  is healed "+0" every 2.0 s in "Hazard Pay" (https://www.youtube.com/watch?v=VFYgmq99D4Y&t=2397): reference. Designed:
+  one who died has it again once alive, at the next check of who is there (2 s). A Soldier's holdouts do not give it
+  yet: none of these recordings shows one. Where: `Scripts.PathHoldout` (`vigor/3`). Status: reference (as listed).
 - **What the attackers of a quest holdout cost its defenders (2026-12-23):** more options of a record's `defenders`,
   each set only where a recording shows it. `attacked` can give an attacker a share of its own (`shares`) and a Spell4
   it opens with, once, when its defender is in the spell's range (`spells`; one of 5 m or less from where it swings):
