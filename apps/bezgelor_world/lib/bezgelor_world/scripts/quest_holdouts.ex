@@ -25,7 +25,7 @@ defmodule BezgelorWorld.Scripts.QuestHoldouts do
   A player whose client can still be on the loading screen (`BezgelorWorld.Zone.Arrival`) does not start one by standing
   at its place.
   """
-  use BezgelorWorld.Script, map: [51, 1061]
+  use BezgelorWorld.Script, map: [22, 51, 1061]
 
   alias BezgelorData.QuestHoldouts
   alias BezgelorWorld.Path.Holdout

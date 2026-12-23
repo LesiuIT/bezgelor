@@ -6103,12 +6103,18 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   - Each wave comes as a pack from another of WorldLocation2 27403 to 27407, five rows in a row 26 to 48 m from the rock:
     derived (the directions compared in the client).
   - Designed: those who come from one point stand 2.5 m apart there, across their way (`Holdout.abreast/2`; for every
-    holdout); which way the assistant faces; that he comes back 60 s after a death (`respawn_time_ms` in
-    `designed_scenery.json`; a talk target of the designed spawns does not come back); that the canimid go for the
-    players only (in the recording they hurt the assistant a little, and nothing came of it); that a lost holdout waits
+    holdout); that he comes back 60 s after a death (`respawn_time_ms` in
+    `designed_scenery.json`; a talk target of the designed spawns does not come back); that a lost holdout waits
     for him to be talked to again: standing on the rock does not start it, as for Holt in "Gallow's Departed".
+  - The canimid go for the assistant (his target frame, 39:40 to 39:49: 22.8k, 21.6k, 21.4k, 20.4k, and 22.8k again within
+    5 s after the wave is dead): reference. Designed: that a Yearling's hit costs him 5% and a Runt's 1%, one every 2 s,
+    and that he is whole again at once 2 s after a wave. Guess: that a Burrower's costs 5%, and that he can't die of it
+    (his event is not of the Defend kind, and nothing in the recording comes near it).
+  - He goes from the player's view as the step is done (40:47, within half a second), and calls 25 s later that he moved
+    back to camp (CommunicatorMessages 3519, which the client rings itself): reference. That his gate is Prerequisite
+    13631, 7166 achieved or completed (`Zone.VisibilityGates`, `@designed`): derived.
   Where: `designed_quest_holdouts.json`, `designed_scenery.json`, `BezgelorWorld.Path.Holdout` `@abreast_m` (2.5 m), the
-  rest as above. Status: the client and the recording, designed (as listed).
+  rest as above. Status: guess (the guesses), designed (as listed), the rest from the client and the recording.
 - **Quest holdout "The Lifeblood Pool" (2026-12-17, #1565):** the defence of 6956 (step 12725, event 319) runs as the quest
   holdouts above. Coming to the pool did the step until then.
   - From the client: the kind, the first wave's delay (2 s), the time between waves (35 s), the limit (240 s), the four
