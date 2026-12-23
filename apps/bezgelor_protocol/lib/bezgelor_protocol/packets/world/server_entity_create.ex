@@ -283,7 +283,8 @@ defmodule BezgelorProtocol.Packets.World.ServerEntityCreate do
             item_id: 0,
             item_count: 0,
             loot_type: 0,
-            # Plug entity model fields (type = 15): world socket, plug world, flags
+            # Plug entity model fields (type = 15): world socket, plug world, flags. The socket is also that of
+            # active_prop_id's prop, for one of a plug's cell
             socket_id: 0,
             plug_id: 0,
             plug_flags: 63,
@@ -407,7 +408,7 @@ defmodule BezgelorProtocol.Packets.World.ServerEntityCreate do
       |> PacketWriter.write_bits(0, 1)
       # WorldPlacement: type 1 (ActivePropId 64 bits, SocketId 14 bits) for a unit bound to a
       # prop of the client's own world, else type 0 and a false bool
-      |> write_world_placement(packet.active_prop_id)
+      |> write_world_placement(packet.active_prop_id, packet.socket_id)
       # UnknownC8: type 1 (a 32-bit value, kept at unit+0x138, and an 18-bit one, kept at unit+0x140)
       # for a creature a TargetGroup of type 9 lists, else type 0 and a false bool
       |> write_unknown_c8(packet.unit_name_id)
@@ -443,15 +444,16 @@ defmodule BezgelorProtocol.Packets.World.ServerEntityCreate do
   # stands where the world file has a prop of its own (the Field Assignment Terminal, Transmat
   # Terminals, mailboxes, doors: the NexusForever captures' `ActivePropId`). The client then
   # shows the unit's model in place of that prop; without it prop and unit are drawn on top
-  # of each other, which flickers, and the prop cannot be selected.
-  defp write_world_placement(writer, prop) when is_integer(prop) and prop > 0 do
+  # of each other, which flickers, and the prop cannot be selected. A prop of a cell placed at a world
+  # socket (a housing plot's plug) is known by that socket too; the map's own props have socket 0.
+  defp write_world_placement(writer, prop, socket_id) when is_integer(prop) and prop > 0 do
     writer
     |> PacketWriter.write_bits(1, 2)
     |> PacketWriter.write_bits(prop, 64)
-    |> PacketWriter.write_bits(0, 14)
+    |> PacketWriter.write_bits(socket_id || 0, 14)
   end
 
-  defp write_world_placement(writer, _prop) do
+  defp write_world_placement(writer, _prop, _socket_id) do
     writer
     |> PacketWriter.write_bits(0, 2)
     |> PacketWriter.write_bits(0, 1)
@@ -981,9 +983,10 @@ defmodule BezgelorProtocol.Packets.World.ServerEntityCreate do
   display info and the default commands of a new entity.
 
   `mount` has `:guid, :creature_id, :vehicle_id, :owner_id, :display_info,
-  :position, :rotation, :passengers, :faction` and `:create_flags`
-  (UseDefaultBirthSequence 0x01 when it appears, Immediate 0x02 for later
-  viewers, as NexusForever's MountEntity.OnAddToMap).
+  :position, :rotation, :passengers, :faction`, `:visible_items` (its flair, as
+  item visuals) and `:create_flags` (UseDefaultBirthSequence 0x01 when it
+  appears, Immediate 0x02 for later viewers, as NexusForever's
+  MountEntity.OnAddToMap).
   """
   @spec mount(map()) :: t()
   def mount(mount) do
@@ -1005,6 +1008,7 @@ defmodule BezgelorProtocol.Packets.World.ServerEntityCreate do
       faction1: Map.get(mount, :faction, 0),
       faction2: Map.get(mount, :faction, 0),
       display_info: Map.get(mount, :display_info, 0),
+      visible_items: Map.get(mount, :visible_items, []),
       position: mount.position,
       rotation: mount.rotation,
       initial_commands: :client_defaults

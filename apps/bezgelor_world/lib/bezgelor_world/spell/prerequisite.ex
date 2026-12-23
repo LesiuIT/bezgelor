@@ -207,7 +207,17 @@ defmodule BezgelorWorld.Spell.Prerequisite do
       where `value` is set it is the effect's own spell (row 5671: objectId 45137, a Spell4Effects
       row of Spell4 27173, `value` 27173). The server reads "the unit is under the effect's
       Spell4" (`:auras`), so an instant effect is never active.
-    * 27 InTriggerVolume, 160 Challenge160 and 293 Unknown293 stay unhandled (see the
+    * 167 LiveEvent167 - the client live event `objectId` is on (Equal) or off (NotEqual), when one of our
+      events carries that client id (`BezgelorWorld.LiveEvents`; Winterfest and the SuperMall carry 14).
+      The rows that read it for one of ours are 40058 and 40059 (the Winterfest skybox auras 83708 and 83709).
+      Other ids stay unhandled. The client's own check fails this type, so the server decides.
+
+    * 27 InTriggerVolume ("You are out of bounds") - the player is in the trigger volume `value` (Equal), or
+      is not (NotEqual). The server has no volumes, so it answers for two alone, 8222 and 8457, as "in the zone
+      the same rows name beside it" (`@volume_zones`): the boost zones of Snowblower Stoppage in Illium and
+      Thayd. Every other volume stays unhandled, and so does the type for `handled?/1`.
+
+    * 27's other volumes, 160 Challenge160 and 293 Unknown293 stay unhandled (see the
       registry entries): 27's slot in the client's manager is an empty stub that returns 0
       (0x140001ba0) and 224 of the 318 distinct values name no WorldLocation2 row, so there
       is no volume table to test; 160 reads the client's challenge field +0x14 (FUN_14049fbe0),
@@ -262,6 +272,7 @@ defmodule BezgelorWorld.Spell.Prerequisite do
   """
 
   alias BezgelorData.Store
+  alias BezgelorWorld.LiveEvents
   alias BezgelorWorld.Path.Missions
   alias BezgelorWorld.Quest.QuestLog
   alias BezgelorWorld.Spell.{Unit, Vital}
@@ -274,6 +285,11 @@ defmodule BezgelorWorld.Spell.Prerequisite do
   @type_inventory 246
   @type_quest_objective_progress [22, 23, 33, 34, 35, 36]
   @type_in_sub_zone 26
+  @type_in_trigger_volume 27
+  # The trigger volumes read as a WorldZone (designed-values.md, "The boost of Snowblower Stoppage's suits"). The four
+  # rows that name them (37925, 37943, 39804, 39805) all name this zone beside the volume, with the same comparison:
+  # 2194 is Legion's Way in Illium, 2554 Fortune's Ground in Thayd.
+  @volume_zones %{8_222 => 2_194, 8_457 => 2_554}
   @type_random_percent 37
   @type_quest_objective 68
   @type_spell_effect 102
@@ -366,6 +382,7 @@ defmodule BezgelorWorld.Spell.Prerequisite do
   @type_public_event_objective_count 123
   @type_creature_within_range 31
   @type_map_type 240
+  @type_live_event 167
 
   # IsCreature (38, "Incorrect creature"): the unit's Creature2 id is (Equal) or is not (NotEqual) `value`.
   # In the data `objectId` is 0 in 1,155 of the type's 1,182 conditions and `value` is a Creature2 id in 1,154;
@@ -378,13 +395,29 @@ defmodule BezgelorWorld.Spell.Prerequisite do
   #   * 36882 (68096 or 71209, Super-Invulnotron): the target of Electrical Field 78985's Proxy row, Pillar
   #     Explosion 76981, which despawns the Energized Generator. Unchecked, any unit in the 8 m field set it off
   #     and the generator vanished without dying (bot run D3, vm1 r32c 2026-12-07).
+  #   * 26653 (22374, 22373 or 61710, the Murgh of "Storm the Gates" 4670): the target of Rocket Barrage 36177's
+  #     damage row 74589, three times the target's maximum health. Unchecked, the quest bike killed any enemy in
+  #     Galeras with one shot (GitHub #2820). No other row names it.
+  #   * 16168 (33837, 37200 or 56485) and 26327 (56485 or 56575), the Kel Voreth fleas and Bloodspawn, through
+  #     26328 / 33535 (OtherPrerequisite): Bone Clamp 40784's rows, 1000% of the target's health for a flea and
+  #     20% (normal) / 35% (veteran) for anyone else. Unchecked, the flea row landed on players too and a cage
+  #     killed them (a community tester's in-game report).
+  #   * 26687, 26688 and 30005, the three kinds of Osun of the housing challenge Tower Defender: the damage rows of
+  #     Orbital Strike 45405 and of the tower spells 45452, 45459 and 45460, one share of the target's health for
+  #     each kind. Unchecked, every Osun took all three. No other spell's rows name them.
   @type_is_creature 38
-  @checked_is_creature [36_882]
+  @checked_is_creature [36_882, 26_653, 16_168, 26_327, 26_687, 26_688, 30_005]
 
   # Spell233 (client 0x14049d820) compares the selected rank against the required Spell4's rank.
   # Keep the other, unaudited uses unchanged. 36465 is Feedback's Tier 4 Glance proc gate.
+  # 37363 holds Atomize's tier 4 cooldown cut (row 210247 of its Fluff, 54913, cast on each Multi-Hit) to
+  # Atomize at that tier (Spell4 59809, rank 5).
+  # 31689 holds the Medic's On Start row 210174 to Collider at its eighth tier (Spell4 70963, rank 9).
+  # 37389 holds the Medic's On Start row 210374 to Annihilation at its fourth tier (Spell4 60022).
+  # 38941 holds Neutralize's tier 4 "Punish resets the cost increase" (row 218741 of its debuff, 58664) to
+  # Neutralize at that tier (Spell4 59530, rank 5).
   @type_spell_rank 233
-  @checked_spell_rank [36_465]
+  @checked_spell_rank [36_465, 37_363, 31_689, 37_389, 38_941]
 
   # Every type with a rule below (the semantic registry's consumers list,
   # apps/bezgelor_data/priv/semantics/prerequisites.json, names this module for them).
@@ -544,6 +577,19 @@ defmodule BezgelorWorld.Spell.Prerequisite do
   """
   @spec handled?(non_neg_integer() | nil) :: boolean()
   def handled?(id), do: handled?(id, 0)
+
+  @doc "Whether every condition of prerequisite `id` counts the stacks of an aura (type 59), and it has one."
+  @spec stacks_only?(non_neg_integer()) :: boolean()
+  def stacks_only?(id) do
+    case Store.get_prerequisite(id) do
+      {:ok, entry} ->
+        types = for i <- 0..2, type = Map.get(entry, :"prerequisiteTypeId#{i}", 0), type != 0, do: type
+        types != [] and Enum.all?(types, &(&1 == @type_spell_stack))
+
+      _ ->
+        false
+    end
+  end
 
   @doc "Whether a cast check uses only the caster's own auras, combat state or vitals."
   @spec caster_only?(non_neg_integer()) :: boolean()
@@ -1646,6 +1692,15 @@ defmodule BezgelorWorld.Spell.Prerequisite do
     end
   end
 
+  # InTriggerVolume (27), for the volumes of `@volume_zones`: as InSubZone of that zone, the comparison included.
+  defp condition_met?({@type_in_trigger_volume, comparison, _object_id, volume}, unit)
+       when is_map_key(@volume_zones, volume),
+       do:
+         condition_met?(
+           {@type_in_sub_zone, comparison, 0, Map.fetch!(@volume_zones, volume)},
+           unit
+         )
+
   # RandomPercent (37): a roll of 1 to 100 against `value`.
   defp condition_met?({@type_random_percent, comparison, _object_id, value}, unit),
     do: compare_value(comparison, Map.get(unit, :random_roll) || :rand.uniform(100), value)
@@ -1846,6 +1901,20 @@ defmodule BezgelorWorld.Spell.Prerequisite do
   defp condition_met?({@type_moving, comparison, _object_id, _value}, %{moving?: moving?})
        when comparison in [@equal, @not_equal] and is_boolean(moving?),
        do: moving? == (comparison == @equal)
+
+  # LiveEvent167 (the failure text "Live event requirement not met"). The client's own check returns 0, so
+  # the server decides: `objectId` is the client's live event id, and the condition holds while an event
+  # of ours that carries that id is on (Equal) or off (NotEqual). Winterfest and the SuperMall both carry 14,
+  # so 40058 and 40059 (Winterfest's skybox rows, spells 83708 and 83709, zones 122 and 2191) hold while
+  # Winterfest runs. SE14's rows name 8 (Shade's Eve), the HA15 flavour auras 52 (the Hoverboard zPrix
+  # Invitational). An id none of our events carries (6, 23, 82) stays unhandled: its event is not ours to
+  # say. Not in `@handled_types`, so a damage or proxy row's target prerequisite that names it stays
+  # unchecked, as it did.
+  defp condition_met?({@type_live_event, comparison, live_event_id, _value}, _unit) do
+    if LiveEvents.known_live_event_id?(live_event_id),
+      do: yes_no(comparison, LiveEvents.live_event_active?(live_event_id)),
+      else: :unhandled
+  end
 
   defp condition_met?({type, _comparison, _object_id, _value}, _unit) do
     Logger.debug("Unhandled prerequisite type #{type}")

@@ -52,7 +52,7 @@ defmodule BezgelorProtocol.Connection do
   require Logger
 
   alias BezgelorProtocol.{ConnectionLimits, Framing, HeldCalls, Opcode, PacketStats, PacketWriter}
-  alias BezgelorProtocol.Packets.World.ServerForceKick
+  alias BezgelorProtocol.Packets.World.{ServerEntityCreate, ServerForceKick}
   alias BezgelorCrypto.PacketCrypt
   alias BezgelorDb.Characters
 
@@ -389,6 +389,12 @@ defmodule BezgelorProtocol.Connection do
     {:noreply, %{state | session_data: session}}
   end
 
+  # The same, for a unit that stays before the player until they leave it behind: the view sync takes it
+  # from the client at the forget range as it does any other, and does not bring it back.
+  def handle_info({:hide_creature_later, guid}, state) do
+    {:noreply, update_in(state.session_data[:hidden_creatures], &MapSet.put(&1 || MapSet.new(), guid))}
+  end
+
   # The unit is of use to this player again (a quest taken again, a path mission, its
   # next life): the view sync may bring it back.
   def handle_info({:unhide_creature, guid}, state) do
@@ -679,7 +685,7 @@ defmodule BezgelorProtocol.Connection do
 
   @impl GenServer
   def handle_cast({:send_packet, opcode, payload}, state) do
-    if stale_creature_command?(opcode, payload, state) do
+    if stale_creature_command?(opcode, payload, state) or stale_plug?(opcode, payload, state) do
       {:noreply, state}
     else
       # A communicator call just after an in-world teleport waits for the client to reach the zone
@@ -690,7 +696,13 @@ defmodule BezgelorProtocol.Connection do
           {:noreply, %{state | session_data: session}}
 
         :send ->
-          {:noreply, deliver(state, opcode, payload)}
+          {earlier, session} = HeldCalls.earlier(state.session_data, opcode, payload)
+          state = %{state | session_data: session}
+
+          {:noreply,
+           Enum.reduce(earlier ++ [{opcode, payload}], state, fn {op, data}, acc ->
+             deliver(acc, op, data)
+           end)}
       end
     end
   end
@@ -709,6 +721,20 @@ defmodule BezgelorProtocol.Connection do
   end
 
   defp stale_creature_command?(_opcode, _payload, _state), do: false
+
+  # A plug (ServerEntityCreate of entity type 15) for a player who is in no zone: the zone it just left sent it,
+  # and it waited here while the teleport was handled. On the destination's map it would be a plug of another
+  # one, or one the map entry has sent already. A zone's later ones come after the world entry has set
+  # `:entity_guid` again. Only creates are held back: a plug taken away is always passed on.
+  defp stale_plug?(:server_entity_create, <<_guid::little-32, type, _::bitstring>>, %{
+         connection_type: :world,
+         session_data: session_data
+       }) do
+    session_data[:entity_guid] == nil and
+      Bitwise.band(type, 0x3F) == ServerEntityCreate.plug_type()
+  end
+
+  defp stale_plug?(_opcode, _payload, _state), do: false
 
   # Private functions
 
@@ -1391,7 +1417,8 @@ defmodule BezgelorProtocol.Connection do
         :last_view_sync,
         :taxi_flight,
         :taxi_vendor,
-        :airborne_on_leave,
+        :place_on_leave,
+        :position_saved_at,
         :logout
       ])
     )
@@ -1464,14 +1491,14 @@ defmodule BezgelorProtocol.Connection do
     instance_id = get_in(state.session_data, [:instance_id]) || 1
 
     with true <- state.connection_type == :world and entity_guid != nil and world_id != nil,
-         # The zone says, in the call that drops the player, whether a fall was still under way
-         # (the window was closed before landing): then the place is mid-air, and the logout write
-         # must not store it. One call, so a busy zone cannot turn an answer into "mid-air".
+         # The zone says, in the call that drops the player, which place to store: its own, or for a player
+         # in mid-air (the window was closed before landing) the last one it stood at. One call, so a busy
+         # zone cannot turn an answer into "mid-air".
          # Only the player this connection entered: after a relog on a new connection the
          # zone holds the new one's (Zone.Instance.leave_status/3).
-         {:ok, entity, airborne} <-
+         {:ok, entity, place} <-
            BezgelorWorld.Zone.Instance.leave_status({world_id, instance_id}, entity_guid, self()) do
-      state = put_in(state.session_data[:airborne_on_leave], airborne)
+      state = put_in(state.session_data[:place_on_leave], place)
       put_in(state.session_data[:entity], entity)
     else
       _ -> state
@@ -1481,11 +1508,38 @@ defmodule BezgelorProtocol.Connection do
     :exit, _ -> state
   end
 
-  # Persist character position on logout. Mid-air at the leave (see leave_zone/1): nothing is
-  # written, so the last grounded place (the periodic save's, or the logout before it) stands.
-  defp persist_position_on_logout(character, %{airborne_on_leave: true}) do
-    Logger.info("Character #{character.id} left mid-air: its last grounded place is kept")
+  # Persist character position on logout. Mid-air at the leave (see leave_zone/1): the last place it stood is written
+  # if the zone knows of one and no periodic save came after it; else nothing, so that the stored place (that save's, or
+  # a teleport's) stands.
+  defp persist_position_on_logout(character, %{place_on_leave: nil}) do
+    Logger.info("Character #{character.id} left mid-air: its stored place is kept")
     :ok
+  end
+
+  defp persist_position_on_logout(
+         character,
+         %{place_on_leave: %{at: at}, position_saved_at: saved} = session
+       )
+       when is_integer(saved) and saved > at,
+       do: persist_position_on_logout(character, %{session | place_on_leave: nil})
+
+  defp persist_position_on_logout(
+         character,
+         %{place_on_leave: %{position: position} = place} = session
+       ) do
+    Logger.info(
+      "Character #{character.id} left mid-air: stored where it last stood, #{inspect(position)}"
+    )
+
+    session =
+      session
+      |> Map.merge(%{
+        place_on_leave: :here,
+        entity: %{session.entity | position: position, rotation: place.rotation}
+      })
+      |> Map.put(:zone_id, place.world_zone_id || session[:zone_id])
+
+    persist_position_on_logout(character, session)
   end
 
   defp persist_position_on_logout(character, session_data) do
