@@ -6135,7 +6135,8 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
 - **Defenders who run in, and attackers who go for them (2026-12-22):** two options of a record's `defenders`.
   With `arrive` they appear at points of their own as it starts and run to their places at its speed, turn there to
   their `look` and keep the spell `pose` until it ends. With `attacked` the attackers go for the defenders and not for
-  the players: each picks one at random, first of those no other attacker is after, runs to 2 m from it (within 3.5
+  the players: each picks one at random, first of those no other attacker is after (or all go for the one at the place
+  `target` while it lives, where the record names it), runs to 2 m from it (within 3.5
   m it stays where it is) and swings at it with the auto-attacks of its model and what it holds every `every_ms`; one
   whose attack reaches farther than 5 m (a rifle) attacks from anywhere within that reach, and one farther off is sent
   to 1 m inside it. One that has its defender in reach as it appears attacks 0.75 s later. Each swing takes that `share` of
@@ -6148,7 +6149,10 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   at the attackers as they appear and every 0.25 s, and sends one that is out of reach again when it has not come 0.5 m nearer since the
   last look or its defender has moved 1 m since it was last sent, but not while it is rooted or incapacitated.
   Designed: all of these numbers and the choice of the defender; the recording of "A Vigilant Defense" (its own entry)
-  shows the attackers of one wave at two defenders, not always the nearest.
+  shows the attackers of one wave at two defenders, not always the nearest; that of "We Built This Sentry" both
+  attackers of each wave at one, which is not the nearest either. The defenders are seen in the fight too, all of them,
+  from 1 s after the first attackers set out: the recording of "We Built This Sentry" shows the glow of that on its three
+  constructs 1.1 s after the first wave is announced (not those who hold a pose or work, nor the unit a run starts with).
   Where: `BezgelorData.QuestHoldouts` (`arrive`, `attacked`), `Scripts.PathHoldout` (`defenders_come/2`,
   `attack_defenders/2`). Status: designed.
 - **Who takes part in a quest holdout has "Vigor" where its record says so (`vigor`, 2026-12-23):** Spell4 33794
@@ -6171,7 +6175,7 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   wave open with it at most, the first in range. Where a record names spells, its defenders cry out at the last
   execution that hurts, not at a swing (in "A Vigilant Defense" they cry out as the cone and the strip land, and at no
   bite). `works` has the defenders work in the pose of an Emotes row; one that is hit stands up, weapon in hand, and
-  works again `back_ms` after the last hit (recorded in "Brawn and Brains"; the time designed). `health` is the share of
+  works again `back_ms` after the last hit, and after the victory until it runs off (recorded in "Brawn and Brains"; the time designed). `health` is the share of
   their health they come in with; `mends_ms` how long after every attacker come so far is dead, with a wave still to
   come, they have that much again, at once. With `starter` the one attacked is the unit it was started with.
   - Measured on the health rings of the holdout window, 4 frames a second (a full ring is an arc of 270 degrees):
@@ -6187,9 +6191,7 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
     round the player: five Runts 1.3 to 1.7 m apart and 1.2 to 2.5 m from him, in an arc of 160 to 200 degrees on the side
     they came from, three Runts 1.7 to 2.0 m apart (to about 0.3 m, the scale to 10%). That it is the same round a
     defender: guess, no frame shows a pack at one.
-  - Designed: a defender that neither
-    works nor holds a pose, and is not the unit the holdout was started with, is seen to enter the fight as the first
-    attacker sets out for it. Defenders who run off keep to the terrain where the straight line is more than 1.5 m from it.
+  - Designed: defenders who run off keep to the terrain where the straight line is more than 1.5 m from it.
   - A flyer among the attackers that came in on a building's floor (its point has a height of its own, more than 2 m from
     the terrain there) comes to rest at that height when it dies (`floor`): the dead Wired Buzzard lies on the station's floor in "We Built This Sentry"
     (https://www.youtube.com/watch?v=Bfzosh-Ny0w&t=855). A flyer of any other spawn still falls to the terrain

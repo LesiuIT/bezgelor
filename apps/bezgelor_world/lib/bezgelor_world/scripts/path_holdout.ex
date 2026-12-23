@@ -64,6 +64,8 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
   @area_check_ms 2_000
   # "[Holdout Buff] Vigor - Heal over time": it lasts until it is taken off.
   @vigor 33_794
+  # From when the first attackers set out until the defenders are in the fight too (ms).
+  @alarm_ms 1_000
   # How often the attackers who go for the defenders are looked at.
   @hunt_ms 250
   # How soon one that has its defender in reach as it appears attacks (ms).
@@ -309,7 +311,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
 
     {actions, s, hunts, _living} =
       Enum.reduce(idle, {[], s, hunts, living}, fn attacker, {actions, s, hunts, living} ->
-        case prey(hunts, attacker, living) do
+        case prey(s, hunts, attacker, living) do
           nil ->
             {actions, s, hunts, living}
 
@@ -322,9 +324,8 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
             # (its cry as it sets out, where it has one, is its client's: Creature2ActionText's OnEnterCombat)
             cry =
               case hunts[attacker.guid] do
-                nil -> [{:show_fight, attacker.guid, true} | alarmed(s, hunts, hunt.target)]
-                last when last.target != hunt.target -> alarmed(s, hunts, hunt.target)
-                _same -> []
+                nil -> [{:show_fight, attacker.guid, true}]
+                _after_one -> []
               end
 
             {more, new, living} = hunt(s, attacker, hunt, living, now(ctx))
@@ -342,17 +343,22 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
          do: [{:timer, :attack_defenders, @hunt_ms}],
          else: []
 
-    {actions ++ again, %{s | hunts: hunts}}
+    # (the first of them)
+    alarm =
+      if seen == %{} and idle != [] and alarmed?(s.plan),
+        do: [{:timer, :alarm, Holdout.scale(@alarm_ms)}],
+        else: []
+
+    {actions ++ alarm ++ again, %{s | hunts: hunts}}
   end
 
-  # One of the defenders is in the fight too from when the first goes for it. Not those who hold a pose or work, nor the
-  # unit it was started with.
-  defp alarmed(%{plan: plan}, hunts, target) do
+  # Are the defenders in the fight too, all of them, from soon after the first attackers set out? Not those who hold a
+  # pose or work, nor the unit it was started with.
+  defp alarmed?(plan) do
     posed? =
       match?(%{pose: pose} when pose != nil, plan.defend_arrive) or plan.defend_works != nil
 
-    known? = Enum.any?(hunts, fn {_, hunt} -> hunt.target == target end)
-    if plan.defend_starter or posed? or known?, do: [], else: [{:show_fight, target, true}]
+    not (plan.defend_starter or posed?)
   end
 
   defp opened(s, %{guid: guid} = attacker) do
@@ -360,20 +366,23 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
     %{s | opened: MapSet.put(s.opened, guid), openings: Map.update(s.openings, key, 1, &(&1 + 1))}
   end
 
-  # Whom an attacker goes for: the one it is after while that one lives, else one picked at random, first of those
-  # nobody else is after.
-  defp prey(hunts, %{guid: guid} = attacker, living) do
+  # Whom an attacker goes for: the one it is after while that one lives, else the one the plan says while that one lives,
+  # else one picked at random, first of those nobody else is after.
+  defp prey(s, hunts, %{guid: guid} = attacker, living) do
     case hunts do
       %{^guid => %{target: target} = hunt} when is_map_key(living, target) ->
         hunt
 
       _ ->
         others = for {other, hunt} <- hunts, other != guid, do: hunt
+        first = Map.get(s.plan.defend_attacked, :target)
+        named = for {unit, place} <- s.posts, place == first, is_map_key(living, unit), do: unit
 
-        case {Map.keys(living) -- for(o <- others, do: o.target), Map.keys(living)} do
-          {_, []} -> nil
-          {[], all} -> new_hunt(attacker, Enum.random(all), others, living)
-          {free, _} -> new_hunt(attacker, Enum.random(free), others, living)
+        case {named, Map.keys(living) -- for(o <- others, do: o.target), Map.keys(living)} do
+          {[target], _, _} -> new_hunt(attacker, target, others, living)
+          {_, _, []} -> nil
+          {_, [], all} -> new_hunt(attacker, Enum.random(all), others, living)
+          {_, free, _} -> new_hunt(attacker, Enum.random(free), others, living)
         end
     end
   end
@@ -825,8 +834,18 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
     if s.done, do: :ok, else: made_whole(s, ctx, :mend)
   end
 
+  def on_timer(:alarm, _data, ctx) do
+    s = state(ctx)
+
+    for unit <- protected(s, ctx),
+        not s.done,
+        match?(%{alive?: true}, Context.creature(ctx, unit)),
+        do: {:show_fight, unit, true}
+  end
+
   def on_timer({:defender_off, unit}, to, ctx) do
-    %{world: world, defend_leave: %{speed: speed}} = state(ctx).plan
+    %{world: world, defend_works: works, defend_leave: %{speed: speed}} = state(ctx).plan
+    rise = if works, do: [{:stand_state, unit, @stand_state, 0, :held}], else: []
 
     case Context.creature(ctx, unit) do
       %{position: from} ->
@@ -840,7 +859,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
             {{:timer, {:defender_leg, unit, i}, ms, leg}, {leg, ms + leg_ms(last, leg, speed)}}
           end)
 
-        [{:move_to, unit, first, speed} | later]
+        rise ++ [{:move_to, unit, first, speed} | later]
 
       _ ->
         []
@@ -1189,26 +1208,19 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
           %{alive?: true, position: from} <- [Context.creature(ctx, unit)],
           do: {unit, off_to(leave, from, s.position)}
 
-    # (each at its place's time, its weapon away)
+    # (each at its place's time)
     offs =
       for {unit, to} <- runs,
           do:
             {unit, to, Holdout.scale(max(Enum.at(leave.after_ms, Map.get(s.posts, unit, 0)), 1)),
              run_ms(ctx, unit, to, leave.speed)}
 
-    rise =
-      if s.plan.defend_works,
-        do:
-          for(
-            {unit, _} <- runs,
-            act <- [{:show_fight, unit, false}, {:stand_state, unit, @stand_state, 0, :held}],
-            do: act
-          ),
-        else: []
+    # (who works is at it until it goes)
+    work = if s.plan.defend_works, do: Enum.flat_map(runs, &work(s, elem(&1, 0), ctx)), else: []
 
     gone = Enum.max(for({_, _, off, ms} <- offs, do: off + ms), fn -> 1 end)
 
-    rise ++
+    work ++
       for({unit, to, off, _} <- offs, do: {:timer, {:defender_off, unit}, off, to}) ++
       [{:timer, :defenders_gone, gone}]
   end

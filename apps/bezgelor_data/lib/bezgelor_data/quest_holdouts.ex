@@ -58,10 +58,10 @@ defmodule BezgelorData.QuestHoldouts do
       point for each place, and `pose`, a Spell4) is given, they appear at those points and run to their places, turn
       there to their `look` and take the pose until it ends. Where `works` (`emote`, `back_ms`) is given, they work from
       `after_ms` (0) after they appear, in the pose of that Emotes row (`modelSequenceIdStandState`): one that is hit
-      stands up, weapon in hand, and works again once nobody has hit it for `back_ms`. Where `attacked` (`share`, `every_ms`, and where wanted
+      stands up, weapon in hand, and works again once nobody has hit it for `back_ms`, and until it runs off after the victory. Where `attacked` (`share`, `every_ms`, and where wanted
       `text_ids`, a list for each place) is given, the attackers go for them, not for the players, until a player
-      hurts them: each picks one, comes within reach of it and attacks it every `every_ms`, which takes that `share` of
-      its health
+      hurts them: each picks one (or all go for the one at the place `target`, numbered from 1, while it lives), comes
+      within reach of it and attacks it every `every_ms`, which takes that `share` of its health
       (0 to 1); as it begins, or where `spells` are named as the last execution of one that hurts lands, the one attacked
       says one of its `text_ids`, picked at random. An attacker whose hits cost
       another share has it in `shares` (Creature2 id to share). `spells` (`creature_id`, `spell`, `shares`, and where
@@ -135,6 +135,7 @@ defmodule BezgelorData.QuestHoldouts do
             %{
               share: float(),
               every_ms: pos_integer(),
+              target: non_neg_integer() | nil,
               text_ids: [[pos_integer()]] | nil,
               shares: %{pos_integer() => float()},
               spells: [
@@ -490,9 +491,16 @@ defmodule BezgelorData.QuestHoldouts do
           "defenders' attacked: one list of text_ids for each place, #{inspect(a)}"
         )
 
+    target = a["target"]
+
+    unless target == nil or (is_integer(target) and target in 1..max(places, 1)),
+      do: raise(ArgumentError, "defenders' attacked: target is one of the places, #{inspect(a)}")
+
     %{
       share: share / 1,
       every_ms: ms,
+      # (its index, as a unit's place is kept)
+      target: target && target - 1,
       text_ids: texts,
       shares:
         Map.new(a["shares"] || %{}, fn {id, share} ->

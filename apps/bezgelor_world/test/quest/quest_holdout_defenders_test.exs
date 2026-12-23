@@ -214,7 +214,9 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
             %{"arrive" => %{arrival() | "look" => []}},
             %{"attacked" => %{attacked(0.1) | "share" => 0}},
             %{"attacked" => %{attacked(0.1) | "every_ms" => 0}},
-            %{"attacked" => %{attacked(0.1) | "text_ids" => []}}
+            %{"attacked" => %{attacked(0.1) | "text_ids" => []}},
+            %{"attacked" => Map.put(attacked(0.1), "target", 0)},
+            %{"attacked" => Map.put(attacked(0.1), "target", 4)}
           ] do
         assert_raise ArgumentError, fn -> QuestHoldouts.from_record(record(bad)) end
       end
@@ -754,6 +756,22 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
       assert eventually(fn -> swings(zone) != [] end, @patience)
     end
 
+    test "attacked at the place the record names, all go for the one there, and for another once it is dead",
+         %{id: id, zone: zone} do
+      {guid, _unit} = ready(zone, id)
+      attacked = Map.merge(attacked(0.5), %{"target" => 2, "every_ms" => 300})
+      record = record(%{"cast" => nil, "attacked" => attacked})
+      run(zone, Map.put(record, "waves", [[[@attacker, 3]], [[@attacker, 1]]]), guid)
+      named = Enum.find(await_defenders(zone, 3), &(post(&1) == 1)).entity.guid
+
+      assert eventually(fn -> length(swings(zone)) >= 6 end, @patience)
+      targets = for {_, target} <- swings(zone), do: target
+      {first, later} = Enum.split_while(targets, &(&1 == named))
+      # (two hits of a half are its death)
+      assert length(first) >= 2
+      assert later != [] and named not in later
+    end
+
     test "attacked by one with a rifle: it shoots from afar", %{id: id, zone: zone} do
       {guid, _unit} = ready(zone, id)
 
@@ -771,18 +789,23 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
              "#{shooter} shot from #{distance(from, at)} m"
     end
 
-    test "their attackers, and the one they go for, are seen to enter a fight as they set out", %{
-      id: id,
-      zone: zone
-    } do
+    test "their attackers are seen to enter a fight as they set out, and soon after all of them are",
+         %{
+           id: id,
+           zone: zone
+         } do
       {guid, _unit} = ready(zone, id)
       run(zone, from_afar(%{"cast" => nil, "attacked" => attacked(0.1)}), guid)
       await_defenders(zone, 3)
       assert eventually(fn -> shown(zone) != [] end, @patience)
       [%{entity: %{guid: attacker}} = c] = living_attackers(zone)
       assert eventually(fn -> swings(zone) != [] end, @patience)
-      assert [{^attacker, true}, {target, true}] = shown(zone)
-      assert target in for(d <- defenders(zone), do: d.entity.guid)
+      assert eventually(fn -> length(shown(zone)) == 4 end, @patience)
+      assert [{^attacker, true} | defenders] = shown(zone)
+
+      assert Enum.sort(defenders) ==
+               Enum.sort(for d <- defenders(zone), do: {d.entity.guid, true})
+
       # (its AI is not told: the fight is the script's)
       assert c.ai.state == :idle
       assert <<^attacker::little-32, 1>> = await_packet(:server_unit_entered_combat)
@@ -841,6 +864,42 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
       # (who comes into view now sees it at work)
       [c] = Enum.filter(defenders(zone), &(&1.entity.guid == hit))
       assert c.held_stand == {7, @work}
+      assert script_errors(zone) == []
+    end
+
+    test "at work, they work on after the victory until each runs off", %{id: id, zone: zone} do
+      {guid, _unit} = ready(zone, id)
+
+      run(
+        zone,
+        record(%{
+          "cast" => nil,
+          "works" => %{"emote" => @work, "after_ms" => 60_000, "back_ms" => 60_000},
+          "leave" => %{"after_ms" => [1, 400, 800], "speed" => 8, "distance" => 5}
+        }),
+        guid
+      )
+
+      units = for d <- await_defenders(zone, 3), do: d.entity.guid
+      win(zone, guid)
+
+      steps = fn unit ->
+        for {"PathHoldout", action} <- actions(zone),
+            step <- [
+              case action do
+                {:stand_state, ^unit, 7, @work, :held} -> :work
+                {:stand_state, ^unit, _, 0, :held} -> :up
+                {:move_to, ^unit, _, _} -> :off
+                _ -> nil
+              end
+            ],
+            step != nil,
+            do: step
+      end
+
+      for unit <- units,
+          do: assert(eventually(fn -> steps.(unit) == [:work, :up, :off] end, @patience))
+
       assert script_errors(zone) == []
     end
 
