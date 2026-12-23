@@ -77,6 +77,15 @@ defmodule BezgelorWorld.ObjectiveTeleports do
         do: entry
   end
 
+  @doc "The entry that moves a player when objective `objective_id` completes, or nil."
+  @spec for_objective(non_neg_integer(), map()) :: entry() | nil
+  def for_objective(objective_id, table \\ all()) do
+    table.by_quest
+    |> Map.values()
+    |> List.flatten()
+    |> Enum.find(&(&1.objective == objective_id))
+  end
+
   @doc """
   The exit entry of a unit of Creature2 `creature_id` for a player with `log` (a QuestLog or
   nil), or nil: the
@@ -100,6 +109,11 @@ defmodule BezgelorWorld.ObjectiveTeleports do
       true -> Map.get(table.units, {creature_id, nil})
     end
   end
+
+  @doc "The quests Creature2 `creature_id` is an exit unit of (not its entry for anyone)."
+  @spec exit_quests(non_neg_integer(), map()) :: [non_neg_integer()]
+  def exit_quests(creature_id, table \\ all()),
+    do: for({{^creature_id, quest}, _entry} <- table.units, quest != nil, do: quest)
 
   # Spell4Effects effectType of Teleport (`dataBits00` the WorldLocation2).
   @teleport_effect 65
