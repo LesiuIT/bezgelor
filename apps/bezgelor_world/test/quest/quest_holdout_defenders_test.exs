@@ -66,6 +66,10 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
   @fail_defence 2
   @script_cancel 8
   @patience 30_000
+  # The Emotes row of "Emote_UseKneeling_Loop"
+  @work 42
+  # "Mechari Male Rifle", an attacker of "Brawn and Brains" with a rifle in his hand
+  @rifleman 63_754
   # "[Holdout Buff] Vigor"
   @vigor 33_794
   # CCState
@@ -89,17 +93,28 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
         )
 
       assert %{defend: [@defender, @other_defender, @defender], defend_cast: nil} = plan
-      assert plan.defend_leave == %{after_ms: 1_000, speed: 8.0, to: nil, distance: 20.0}
+      assert plan.defend_leave == %{after_ms: [1_000, 1_000, 1_000], speed: 8.0, to: nil, distance: 20.0}
 
       plan = QuestHoldouts.from_record(record(%{"leave" => %{"speed" => 8, "to" => [0, 0, 0]}}))
-      assert plan.defend_leave == %{after_ms: 0, speed: 8.0, to: {0.0, 0.0, 0.0}, distance: nil}
+      assert plan.defend_leave == %{after_ms: [0, 0, 0], speed: 8.0, to: {0.0, 0.0, 0.0}, distance: nil}
+
+      one_by_one = %{"after_ms" => [0, 500, 900], "speed" => 8, "distance" => 20}
+      assert QuestHoldouts.from_record(record(%{"leave" => one_by_one})).defend_leave.after_ms == [0, 500, 900]
+
+      works = QuestHoldouts.from_record(record(%{"works" => %{"emote" => @work, "back_ms" => 900}})).defend_works
+      assert works == %{emote: @work, after_ms: 0, back_ms: 900}
 
       assert_raise ArgumentError, fn ->
         QuestHoldouts.from_record(record(%{"creatures" => [@defender]}))
       end
 
       # (a run-off without its way or its pace would fail at the end of the run)
-      for leave <- [%{"speed" => 8}, %{"speed" => 0, "distance" => 20}, %{"distance" => 20}] do
+      for leave <- [
+            %{"speed" => 8},
+            %{"speed" => 0, "distance" => 20},
+            %{"distance" => 20},
+            %{"speed" => 8, "distance" => 20, "after_ms" => [0, 500]}
+          ] do
         assert_raise ArgumentError, fn ->
           QuestHoldouts.from_record(record(%{"leave" => leave}))
         end
@@ -186,7 +201,7 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
 
       plan = QuestHoldouts.from_record(record(%{"attacked" => attacked, "health" => [0.5, 0.7, 1], "mends_ms" => 900}))
       assert plan.defend_attacked.shares == %{@attacker => 0.3}
-      assert plan.defend_attacked.spells == [%{creature_id: @attacker, spell: @bite, shares: [0.0, 0.2], waves: [2]}]
+      assert plan.defend_attacked.spells == [%{creature_id: @attacker, spell: @bite, shares: [0.0, 0.2], waves: [2], of_wave: nil}]
       assert %{defend_health: [0.5, 0.7, 1.0], defend_mends_ms: 900, defend_starter: false} = plan
       assert QuestHoldouts.from_record(record(%{"health" => 0.5})).defend_health == [0.5, 0.5, 0.5]
 
@@ -202,7 +217,9 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
             %{"health" => 1.5},
             %{"mends_ms" => 0},
             %{"attacked" => Map.put(attacked(0.1), "shares", %{"#{@attacker}" => 2})},
-            %{"attacked" => Map.put(attacked(0.1), "spells", [%{"creature_id" => @attacker, "spell" => @bite}])}
+            %{"attacked" => Map.put(attacked(0.1), "spells", [%{"creature_id" => @attacker, "spell" => @bite}])},
+            %{"attacked" => Map.put(attacked(0.1), "spells", [Map.put(bite(), "of_wave", 0)])},
+            %{"works" => %{"emote" => @work}}
           ] do
         assert_raise ArgumentError, fn -> QuestHoldouts.from_record(record(bad)) end
       end
@@ -294,14 +311,22 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
       assert eventually(fn -> script(zone, "PathHoldout") == nil end, @patience)
     end
 
-    test "who takes part has the holdout's Vigor from its start, who joins from then on, and both until its end", %{
+    test "a holdout whose record does not name it gives no Vigor", %{id: id, zone: zone} do
+      {guid, _unit} = ready(zone, id)
+      run(zone, record(), guid)
+      await_defenders(zone, 3)
+      trigger(zone, "PathHoldout", :on_timer, [:area, nil])
+      refute Enum.any?(actions(zone), &match?({"PathHoldout", {:apply_aura, ^guid, @vigor}}, &1))
+    end
+
+    test "with Vigor in its record, who takes part has it from its start, who joins from then on, and both until its end", %{
       id: id,
       zone: zone
     } do
       {guid, _unit} = ready(zone, id)
       vigor? = fn guid -> Enum.any?(info(zone, guid)[:auras] || %{}, fn {_, aura} -> aura.spell4_id == @vigor end) end
       refute vigor?.(guid)
-      run(zone, record(), guid)
+      run(zone, Map.put(record(), "vigor", true), guid)
       # (nor by the check of who is there, every 2 s: from the start)
       hold_timers(zone, script(zone, "PathHoldout").id, 0)
       assert eventually(fn -> vigor?.(guid) end, @patience)
@@ -550,8 +575,11 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
       came = [0.1, 0.3, 0.5]
       assert eventually(fn -> lost(zone) == came end, @patience), inspect(lost(zone))
       assert eventually(fn -> lost(zone) != came end, @patience)
+      # (one a player healed beyond its share keeps that)
+      [healed | _] = for d <- defenders(zone), post(d) == 0, do: d.entity.guid
+      change(zone, &put_in(&1.creatures[healed].entity.health, &1.creatures[healed].entity.max_health))
       for c <- living_attackers(zone), do: damage(zone, c.entity.guid, guid, 100_000_000)
-      assert eventually(fn -> lost(zone) == came end, @patience), inspect(lost(zone))
+      assert eventually(fn -> lost(zone) == [0.0, 0.1, 0.3] end, @patience), inspect(lost(zone))
       assert script(zone, "PathHoldout") != nil
     end
 
@@ -584,10 +612,122 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
       damage(zone, attacker, guid, 1)
       assert eventually(fn -> lost(zone) == [0.0, 0.0, 0.4] end, @patience), inspect(lost(zone))
 
+      # (the one bitten cries out at the last blow, not before)
+      [{hurt, _}] = said(zone)
+      assert [{^hurt, nil}, {^hurt, nil}, {^hurt, _said}] = blows_and_cries(zone)
+
       # (0.333, 0.933 and 2.666 s after it began, each looked at 20 ms before)
       assert for({_, ms, _} <- blows(zone, attacker), do: ms) == [313, 913, 2_646]
       assert length(bites(zone)) == 1
       assert script_errors(zone) == []
+    end
+
+    test "attacked with a spell that one of a wave casts: the other swings", %{id: id, zone: zone} do
+      {guid, _unit} = ready(zone, id)
+      attacked = Map.merge(attacked(0.01), %{"every_ms" => 60_000, "spells" => [Map.put(bite(), "of_wave", 1)]})
+      waves = [[[@attacker, 2]], [[@attacker, 1]]]
+      run(zone, Map.put(record(%{"cast" => nil, "attacked" => attacked}), "waves", waves), guid)
+      await_defenders(zone, 3)
+      assert eventually(fn -> bites(zone) != [] and swings(zone) != [] end, @patience)
+      Process.sleep(1_000)
+      [biter] = bites(zone)
+      assert length(living_attackers(zone)) == 2
+      assert Enum.any?(living_attackers(zone), &(&1.entity.guid != biter and casts_of(zone, &1.entity.guid) == 1))
+    end
+
+    test "attacked by one who has them in reach as it appears: not in the same moment", %{id: id, zone: zone} do
+      {guid, _unit} = ready(zone, id)
+      record = record(%{"cast" => nil, "attacked" => Map.put(attacked(0.1), "every_ms", 60_000)})
+      # (every defender is within a rifle's 25 m of the place)
+      run(zone, Map.put(record, "waves", [[[@rifleman, 1]], [[@attacker, 1]]]), guid)
+      await_defenders(zone, 3)
+      assert eventually(fn -> swings(zone) != [] end, @patience)
+      [{shot, _}] = swings(zone)
+      [came] = for %{action: {:spawn, @rifleman, _, _}, at: at} <- Instance.scripts(zone, :log), do: at
+      assert shot - came >= 700, "#{shot - came} ms after it came"
+    end
+
+    test "attacked by a wave that comes a while after it is announced", %{id: id, zone: zone} do
+      {guid, _unit} = ready(zone, id)
+      record = record(%{"cast" => nil, "attacked" => attacked(0.1)})
+      late = %{"delay_ms" => 400, "spawns" => [[@attacker, 1]]}
+      run(zone, Map.put(record, "waves", [late, late]), guid)
+      await_defenders(zone, 3)
+      assert eventually(fn -> swings(zone) != [] end, @patience)
+    end
+
+    test "attacked by one with a rifle: it shoots from afar", %{id: id, zone: zone} do
+      {guid, _unit} = ready(zone, id)
+      record = from_afar(%{"cast" => nil, "attacked" => Map.put(attacked(0.1), "every_ms", 60_000)})
+      run(zone, put_in(record, ["waves", Access.at(0)], [[@rifleman, 1, "far"]]), guid)
+      await_defenders(zone, 3)
+      assert eventually(fn -> swings(zone) != [] end, @patience)
+      [%{entity: %{guid: shooter, position: from}}] = creatures_of(zone, @rifleman, @place, 60.0)
+      [{_, target}] = swings(zone)
+      %{entity: %{position: at}} = Enum.find(defenders(zone), &(&1.entity.guid == target))
+      assert distance(from, at) > 10 and distance(from, at) <= 25.5, "#{shooter} shot from #{distance(from, at)} m"
+    end
+
+    test "their attackers, and the one they go for, are seen to enter a fight as they set out", %{id: id, zone: zone} do
+      {guid, _unit} = ready(zone, id)
+      run(zone, from_afar(%{"cast" => nil, "attacked" => attacked(0.1)}), guid)
+      await_defenders(zone, 3)
+      assert eventually(fn -> shown(zone) != [] end, @patience)
+      [%{entity: %{guid: attacker}} = c] = living_attackers(zone)
+      assert eventually(fn -> swings(zone) != [] end, @patience)
+      assert [{^attacker, true}, {target, true}] = shown(zone)
+      assert target in for(d <- defenders(zone), do: d.entity.guid)
+      # (its AI is not told: the fight is the script's)
+      assert c.ai.state == :idle
+      assert <<^attacker::little-32, 1>> = await_packet(:server_unit_entered_combat)
+    end
+
+    test "at work: they work, one that is hit stands up with its weapon, and works again a while later", %{
+      id: id,
+      zone: zone
+    } do
+      {guid, _unit} = ready(zone, id)
+      works = %{"emote" => @work, "after_ms" => 200, "back_ms" => 700}
+      attacked = Map.put(attacked(0.1), "every_ms", 60_000)
+      run(zone, record(%{"cast" => nil, "works" => works, "attacked" => attacked, "leave" => %{"speed" => 8, "distance" => 5}}), guid)
+      units = for d <- await_defenders(zone, 3), do: d.entity.guid
+      at_work = fn -> for {"PathHoldout", {:stand_state, unit, 7, @work, :held}} <- actions(zone), do: unit end
+      assert eventually(fn -> Enum.sort(Enum.take(at_work.(), 3)) == Enum.sort(units) end, @patience)
+
+      assert eventually(fn -> length(at_work.()) == 4 end, @patience)
+      hit = List.last(at_work.())
+
+      # (down to work, up into the fight, and down again when nobody has hit it for 0.7 s: the pose after the stance)
+      steps =
+        for {"PathHoldout", action} <- actions(zone),
+            step <- [
+              case action do
+                {:show_fight, ^hit, fights?} -> fights?
+                {:stand_state, ^hit, 7, @work, :held} -> :work
+                {:timer, {:work, ^hit}, 700} -> :later
+                _ -> nil
+              end
+            ],
+            step != nil,
+            do: step
+
+      assert steps == [false, :work, true, :later, false, :work]
+
+      # (who comes into view now sees it at work)
+      [c] = Enum.filter(defenders(zone), &(&1.entity.guid == hit))
+      assert c.held_stand == {7, @work}
+      assert script_errors(zone) == []
+    end
+
+    test "with a run-off of its own time for each, they go one after another", %{id: id, zone: zone} do
+      {guid, _unit} = ready(zone, id)
+      run(zone, record(%{"cast" => nil, "leave" => %{"after_ms" => [1, 700, 1_400], "speed" => 8, "distance" => 10}}), guid)
+      units = for d <- await_defenders(zone, 3), do: {d.entity.guid, post(d)}
+      win(zone, guid)
+      off = fn -> for({"PathHoldout", {:timer, {:defender_off, unit}, ms, _}} <- actions(zone), into: %{}, do: {unit, ms}) end
+      assert eventually(fn -> map_size(off.()) == 3 end, @patience)
+      assert off.() == Map.new(units, fn {unit, place} -> {unit, Enum.at([1, 700, 1_400], place)} end)
+      assert eventually(fn -> defenders(zone) == [] end, @patience)
     end
 
     test "attacked with a spell that is stopped, its later executions cost nothing", %{id: id, zone: zone} do
@@ -639,6 +779,8 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
       await_defenders(zone, 3)
       assert eventually(fn -> swings(zone) != [] end, @patience)
       assert bites(zone) == []
+      # (they cry out as the spell lands, not at a swing)
+      assert said(zone) == []
       for c <- living_attackers(zone), do: damage(zone, c.entity.guid, guid, 100_000_000)
       assert eventually(fn -> length(bites(zone)) == 1 end, @patience)
     end
@@ -671,6 +813,33 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
       assert eventually(fn -> objectives(id) == [0, 0, 0, 1, 0] end, @patience)
       assert eventually(as_before, @patience), inspect(health.())
       assert script_errors(zone) == []
+    end
+
+    test "attacked by three at once, each stands on a side of its own of the one attacked", %{id: id, zone: zone} do
+      {guid, unit} = ready(zone, id)
+      {x, y, z} = @place
+      far = %{"far" => [x + 15, y, z]}
+
+      run(
+        zone,
+        record()
+        |> Map.put("defenders", %{"starter" => true, "attacked" => %{"share" => 0.01, "every_ms" => 60_000}})
+        |> Map.merge(%{"points" => far, "waves" => [[[@attacker, 3, "far"]], [[@attacker, 1]]]}),
+        guid
+      )
+
+      assert eventually(fn -> length(living_attackers(zone)) == 3 end, @patience)
+      guids = for a <- living_attackers(zone), do: a.entity.guid
+      sent = fn -> for {"PathHoldout", {:move_to, g, to}} <- actions(zone), g in guids, into: %{}, do: {g, to} end
+      assert eventually(fn -> map_size(sent.()) == 3 end, @patience)
+
+      [%{entity: %{guid: ^unit, position: {ux, _, uz}}}] = creatures_of(zone, @unit, @unit_at, 1.0)
+      places = Map.values(sent.())
+      for {px, _, pz} <- places, do: assert_in_delta(:math.sqrt((px - ux) ** 2 + (pz - uz) ** 2), 2.5, 0.05)
+
+      for {{ax, _, az}, i} <- Enum.with_index(places), {{bx, _, bz}, j} <- Enum.with_index(places), i < j do
+        assert :math.sqrt((ax - bx) ** 2 + (az - bz) ** 2) > 2.0
+      end
     end
 
     test "attacked, one stunned beside a defender takes no health meanwhile", %{
@@ -805,9 +974,26 @@ defmodule BezgelorWorld.Quest.QuestHoldoutDefendersTest do
   end
 
   # An attacker that opens with the bite, then swings once a minute.
-  defp bitten do
-    spell = %{"creature_id" => @attacker, "spell" => @bite, "shares" => [0, 0.1, 0.1, 0.2]}
-    record(%{"cast" => nil, "attacked" => Map.merge(attacked(0.01), %{"every_ms" => 60_000, "spells" => [spell]})})
+  defp bitten,
+    do: record(%{"cast" => nil, "attacked" => Map.merge(attacked(0.01), %{"every_ms" => 60_000, "spells" => [bite()]})})
+
+  defp bite, do: %{"creature_id" => @attacker, "spell" => @bite, "shares" => [0, 0.1, 0.1, 0.2]}
+
+  # Whom those who see it see enter a fight, or leave one, oldest first.
+  defp shown(zone), do: for({"PathHoldout", {:show_fight, unit, fights?}} <- actions(zone), do: {unit, fights?})
+
+  # Each blow's loss of health, with what its target said right before it, oldest first.
+  defp blows_and_cries(zone) do
+    actions(zone)
+    |> Enum.filter(&match?({"PathHoldout", {verb, _, _}} when verb in [:say, :set_health], &1))
+    |> Enum.chunk_while(
+      nil,
+      fn
+        {_, {:say, _, text}}, _ -> {:cont, text}
+        {_, {:set_health, unit, _}}, said -> {:cont, {unit, said}, nil}
+      end,
+      fn _ -> {:cont, nil} end
+    )
   end
 
   # The blows a cast of `attacker` set: {execution, ms after it began, what it does}, in their order.

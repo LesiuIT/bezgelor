@@ -292,6 +292,7 @@ unit the player already used (a taken flag) checks this before acting on the pla
       type: :creature,
       creature_id: e.creature_id,
       name: e.name,
+      display_info: Map.get(e, :display_info),
       position: e.position,
       rotation: e.rotation,
       level: e.level,
