@@ -1317,6 +1317,10 @@ defmodule BezgelorWorld.Zone.Creatures do
       %{ai: %{state: :dead}} ->
         cs
 
+      # Its script says it never fights: a hit it deflected doesn't draw it off its way either.
+      %{script_flags: %{never_fights: true}} ->
+        cs
+
       creature_state ->
         # (A scripted unit fights as its script says, whatever its model.)
         if fights?(creature_state) or
@@ -1496,7 +1500,12 @@ defmodule BezgelorWorld.Zone.Creatures do
     end_auras_on_death(creature_state)
 
     position =
-      case CorpseFall.landing(world_id, creature_state.entity.creature_id, died_at) do
+      case CorpseFall.landing(
+             world_id,
+             creature_state.entity.creature_id,
+             died_at,
+             own_floor(creature_state)
+           ) do
         {:fall, landing, fall_ms} ->
           fall_corpse(creature_state, world_id, died_at, landing, fall_ms)
 
@@ -1579,6 +1588,10 @@ defmodule BezgelorWorld.Zone.Creatures do
         :ok
     end
   end
+
+  # The floor its script spawned it on (`floor`), where the terrain lies under a building.
+  defp own_floor(%{spawn_def: %{floor: y}}) when is_number(y), do: fn _x, _z -> y end
+  defp own_floor(_creature_state), do: nil
 
   # A flyer's corpse comes down to the terrain (Zone.CorpseFall); returns where it lands.
   defp fall_corpse(%{entity: entity} = creature_state, world_id, died_at, landing, fall_ms) do
@@ -1664,13 +1677,23 @@ defmodule BezgelorWorld.Zone.Creatures do
     c = Map.put(c, :auras, auras)
 
     c =
-      if Enum.any?(events, &match?({:added, %{cc_state: cc}} when is_integer(cc), &1)),
+      if Enum.any?(events, &match?({:added, %{cc_state: cc}} when is_integer(cc), &1)) and
+           not walks_on?(c, events),
         do: CreatureCombat.held(c, now),
         else: c
 
     c = Enum.reduce(events, c, &match_threat(&1, &2, now, eligible_threat?))
     %{put(cs, c) | aura_holders: MapSet.put(cs.aura_holders, guid)}
   end
+
+  # A creature that never fights (`script_flags`) has no chase to plan its way again after a Snare lands: it goes on
+  # along its script's path, whose script sets its pace (Scripts.Housing.Osun). Stopped by each pulse of a Frost Tower,
+  # it stood still until the script saw its pace change.
+  @cc_snare 21
+  defp walks_on?(%{script_flags: %{never_fights: true}}, events),
+    do: Enum.all?(events, &(not match?({:added, %{cc_state: cc}} when is_integer(cc) and cc != @cc_snare, &1)))
+
+  defp walks_on?(_c, _events), do: false
 
   defp match_threat({:added, %{threat_match: true, caster_guid: caster}}, c, now, eligible_threat?) do
     # Dead or departed players may still be listed until the next creature tick.

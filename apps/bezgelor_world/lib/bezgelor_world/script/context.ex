@@ -102,6 +102,9 @@ unit the player already used (a taken flag) checks this before acting on the pla
   def companion?(%__MODULE__{z: z}, guid, creature_id),
     do: BezgelorWorld.Zone.Pets.companion?(z.player_info[guid], creature_id)
 
+  @doc "Is player `guid` in combat?"
+  def in_combat?(%__MODULE__{z: z}, guid), do: MapSet.member?(z.players_in_combat, guid)
+
   @doc "Is an aura of Spell4 `spell4_id` on player `guid`?"
   def has_aura?(%__MODULE__{z: z}, guid, spell4_id) do
     z.player_info
@@ -121,6 +124,25 @@ unit the player already used (a taken flag) checks this before acting on the pla
       _ ->
         false
     end
+  end
+
+  @doc "The stacks of Spell4 `spell4_id`'s aura on unit `guid` (a player or a creature): 0 without one."
+  def stacks(%__MODULE__{} = ctx, guid, spell4_id) do
+    for(%{spell4_id: ^spell4_id} = aura <- live_auras(ctx, guid), do: Map.get(aura, :stacks) || 1)
+    |> Enum.max(fn -> 0 end)
+  end
+
+  @doc "The share of its speed the strongest Snare on unit `guid` takes (0.0 to 1.0): 0.0 without one."
+  def snare(%__MODULE__{} = ctx, guid) do
+    for(%{snare: share} <- live_auras(ctx, guid), do: share) |> Enum.max(fn -> 0.0 end)
+  end
+
+  defp live_auras(%__MODULE__{z: z, now: now}, guid) do
+    auras =
+      get_in(z, [Access.key(:player_info), guid, :auras]) ||
+        get_in(z, [Access.key(:zone_creatures), Access.key(:creatures), guid, :auras]) || %{}
+
+    for {_, aura} <- auras, not BezgelorWorld.Spell.Auras.expired?(aura, now), do: aura
   end
 
   @doc "The Creature2 id of the vehicle that flies player `guid` along its route (`BezgelorWorld.VehicleRoutes`), or nil."
@@ -190,6 +212,19 @@ unit the player already used (a taken flag) checks this before acting on the pla
     end
   end
 
+  @doc "The players (guids) who have one of `quest_ids` in their log, whatever its state."
+  def players_on_quests(%__MODULE__{z: z}, quest_ids) do
+    for {guid, %{quests: %{quests: quests}}} <- z.player_info,
+        Enum.any?(quest_ids, &is_map_key(quests, &1)),
+        do: guid
+  end
+
+  @doc "The WorldZone a player's client last reported (the character's before the first report), or nil."
+  def world_zone(%__MODULE__{z: z}, guid) do
+    info = z.player_info[guid] || %{}
+    info[:world_zone_id] || Map.get(info[:character] || %{}, :world_zone_id)
+  end
+
   @doc "A player's quest log (`BezgelorWorld.Quest.QuestLog`), or nil."
   def quest_log(%__MODULE__{z: z}, guid), do: get_in(z.player_info, [guid, :quests])
 
@@ -200,6 +235,29 @@ unit the player already used (a taken flag) checks this before acting on the pla
     case Creatures.get(z.zone_creatures, guid, now) do
       %{entity: _} = c -> creature_view(c)
       nil -> nil
+    end
+  end
+
+  @doc "What crowd control holds a creature now: `:incapacitated` (it does not act), `:rooted` (it does not move) or nil."
+  def held(%__MODULE__{z: z, now: now}, guid) do
+    case z.zone_creatures.creatures[guid] do
+      nil ->
+        nil
+
+      c ->
+        cond do
+          CreatureCombat.incapacitated?(c, now) -> :incapacitated
+          CreatureCombat.rooted?(c, now) -> :rooted
+          true -> nil
+        end
+    end
+  end
+
+  @doc "Does a creature stand for a cast of its own now (not over, nor stopped by an interrupt)?"
+  def casting?(%__MODULE__{z: z, now: now}, guid) do
+    case z.zone_creatures.creatures[guid] do
+      %{casting_until: until} when is_integer(until) -> until > now
+      _ -> false
     end
   end
 
@@ -269,6 +327,7 @@ unit the player already used (a taken flag) checks this before acting on the pla
       type: :creature,
       creature_id: e.creature_id,
       name: e.name,
+      display_info: Map.get(e, :display_info),
       position: e.position,
       rotation: e.rotation,
       level: e.level,

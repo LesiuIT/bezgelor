@@ -74,7 +74,7 @@ defmodule BezgelorWorld.Zone.Loot do
 
   alias BezgelorWorld.Group.Manager, as: Groups
   alias BezgelorWorld.Loot.{Config, DropLog, Profile, Roller, Rules, Seed}
-  alias BezgelorWorld.Zone.Creatures
+  alias BezgelorWorld.Zone.{CreatureCombat, Creatures}
 
   require Logger
 
@@ -200,8 +200,21 @@ defmodule BezgelorWorld.Zone.Loot do
 
   # The flag `no_gift` is the same for a public event's item: a unit the objective's TargetGroup lists but
   # that does not hold the item (the Doorbuster's store doors, listed beside the presents).
-  defp flagged?(state, guid, flag),
-    do: match?(%{script_flags: %{^flag => true}}, Map.get(state.zone_creatures.creatures, guid))
+  @doc """
+  Did a script mark the creature `no_experience` (`{:set_flags, who, %{no_experience: true}}`)? Its death gives no
+  kill experience: a residence's level 50 Osun, killed by the powers of a challenge.
+  """
+  @spec no_experience?(map(), non_neg_integer()) :: boolean()
+  def no_experience?(state, guid), do: flagged?(state, guid, :no_experience)
+
+  # A training dummy (`CreatureCombat.training_dummy?/1`) gives neither, without a script.
+  defp flagged?(state, guid, flag) do
+    case Map.get(state.zone_creatures.creatures, guid) do
+      %{script_flags: %{^flag => true}} -> true
+      %{} = c -> CreatureCombat.training_dummy?(c)
+      nil -> false
+    end
+  end
 
   defp forget(state, guid) do
     l = loot(state)
