@@ -4225,6 +4225,7 @@ Within each area the most gameplay-relevant entries come first.
   | Cactoid, The Defile (48281) | 46676 | 4 m | 8 s |
   | Strainpod, Vitara's Refuge (39170) | 42183 | 1.5 m | 10 s |
   | Land Mine, the Volatile Field (34807) | 39279 | 5 m | 10 s |
+  | Sunderstone Proximity Mine (23151) | 72840, then 29856 | 4 m | 10 s |
 
   Reach follows the spell's telegraph radius where it has one; the rest, and
   every period, are ours. The Snap Trap springs at 0.5 m (its model's size: Creature2ModelInfo hitRadius 1.0 at
@@ -4254,7 +4255,16 @@ Within each area the most gameplay-relevant entries come first.
   Mines!") has its spell by name: its archived page (https://datacube.nexus/#/creatures/12700) lists Land Mine Proximity,
   and of the two Spell4 rows whose base has that name (38756 with a 2 s cast, 39279 with 1.25 s) a retail recording
   (https://www.youtube.com/watch?v=hT6By_uK4Sc&t=1194) shows the 1.25 s and the throw of 39279. Its reach is the
-  circle's 5 m: in the recording it goes off as a player comes within about that. The Exile Mine (24251) has no trigger: one would also
+  circle's 5 m: in the recording it goes off as a player comes within about that.
+  The Sunderstone Proximity Mine (2026-12-23, GitHub #1139; Demolitions Disposal 5450 and 5451,
+  the challenge Defusing the Situation 236, "Safely defuse mines without taking any damage from the blast"): the
+  blast is the client's (29856, base 16304 named "Sunderstone Mine Explosion": 5 m telegraph, 30% of the player's
+  maximum health before armor, about a fifth of it after, and a knock), linked to the mine by that name only. Ours
+  are the distance (4 m and the player's hit radius of 1 m: 5 m, the blast's own radius), the fuse of 2 s and the
+  period. The fuse is there because the mine is disarmed from 3 m: a blast at once would hit everyone who comes to
+  disarm it, and the challenge could not be won. Its warning is the client's Proximity Mine Arming (72840: a circle
+  of 5 m that fills for 2 s, no damage), which belongs to a mine of the Grimvault. A mine that is disarmed while it
+  is armed does not go off; one that went off stays, and arms again. The Exile Mine (24251) has no trigger: one would also
   catch the player disarming it. Where: `Zone.Hazards`; checked by
   `test/bezgelor_world/zone/hazards_test.exs`. Status: designed.
 
