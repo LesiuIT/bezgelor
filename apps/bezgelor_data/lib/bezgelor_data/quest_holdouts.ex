@@ -40,8 +40,8 @@ defmodule BezgelorData.QuestHoldouts do
     * `look` is the StandState of the unit it starts with (an animated prop has a look per state), `[idle, running]`: the
       screen of an Exo-Lab console is red (4, State1), and green while its defence runs (3, State0). A third number is
       how many ms the running one lasts, where that is not until the end (a flare that burns out);
-    * `vigor` (true) gives who takes part the "[Holdout Buff] Vigor" (Spell4 33794) from its start to its end, where a
-      recording shows it: not every holdout does;
+    * `vigor` (true) gives who takes part the "[Holdout Buff] Vigor" (Spell4 33794) from its start to its end: not every
+      holdout does, so its record says it;
     * `chatter` lists who mutters while a player whose step is not done is near, before the holdout and during it: one of
       `text_ids`, picked at random, every `every_ms` (`[least, most]`), as a bubble;
     * `defenders` are who its players protect, in an event of a Defend kind (PathSoldierEventType 1 or 3: the window
@@ -129,7 +129,8 @@ defmodule BezgelorData.QuestHoldouts do
               pose: pos_integer() | nil
             }
             | nil,
-          defend_works: %{emote: pos_integer(), after_ms: non_neg_integer(), back_ms: pos_integer()} | nil,
+          defend_works:
+            %{emote: pos_integer(), after_ms: non_neg_integer(), back_ms: pos_integer()} | nil,
           defend_attacked:
             %{
               share: float(),
@@ -187,7 +188,8 @@ defmodule BezgelorData.QuestHoldouts do
               look: {float(), float(), float()} | nil
             }
           ],
-          look: %{idle: non_neg_integer(), running: non_neg_integer(), ms: pos_integer() | nil} | nil,
+          look:
+            %{idle: non_neg_integer(), running: non_neg_integer(), ms: pos_integer() | nil} | nil,
           chatter: [
             %{
               creature_id: pos_integer(),
@@ -379,7 +381,11 @@ defmodule BezgelorData.QuestHoldouts do
   # The unit it starts with is the one attacked.
   defp defenders(%{"starter" => true, "attacked" => %{}} = d) do
     if Enum.any?(~w(at creature_id creatures cast leave arrive works health), &is_map_key(d, &1)),
-      do: raise(ArgumentError, "defenders: the starter has no place, spell or way of its own, #{inspect(d)}")
+      do:
+        raise(
+          ArgumentError,
+          "defenders: the starter has no place, spell or way of its own, #{inspect(d)}"
+        )
 
     %{
       defenders(nil)
@@ -423,7 +429,8 @@ defmodule BezgelorData.QuestHoldouts do
       mends_ms: nil
     }
 
-  defp health(share, places) when is_number(share), do: health(List.duplicate(share, places), places)
+  defp health(share, places) when is_number(share),
+    do: health(List.duplicate(share, places), places)
 
   defp health(shares, places) when is_list(shares) and length(shares) == places do
     unless Enum.all?(shares, &(is_number(&1) and &1 > 0 and &1 <= 1)),
@@ -433,7 +440,11 @@ defmodule BezgelorData.QuestHoldouts do
   end
 
   defp health(shares, _places),
-    do: raise(ArgumentError, "defenders' health: one share, or one for each place, #{inspect(shares)}")
+    do:
+      raise(
+        ArgumentError,
+        "defenders' health: one share, or one for each place, #{inspect(shares)}"
+      )
 
   defp mends_ms(nil), do: nil
   defp mends_ms(ms) when is_integer(ms) and ms > 0, do: ms
@@ -461,10 +472,12 @@ defmodule BezgelorData.QuestHoldouts do
         "defenders' arrive: a speed above 0 and one point for each place, #{inspect(a)}"
       )
 
-  defp works(%{"emote" => emote, "back_ms" => back} = w) when is_integer(emote) and is_integer(back) and back > 0,
-    do: %{emote: emote, after_ms: w["after_ms"] || 0, back_ms: back}
+  defp works(%{"emote" => emote, "back_ms" => back} = w)
+       when is_integer(emote) and is_integer(back) and back > 0,
+       do: %{emote: emote, after_ms: w["after_ms"] || 0, back_ms: back}
 
-  defp works(w), do: raise(ArgumentError, "defenders' works: an emote and a back_ms above 0, #{inspect(w)}")
+  defp works(w),
+    do: raise(ArgumentError, "defenders' works: an emote and a back_ms above 0, #{inspect(w)}")
 
   defp attacked(%{"share" => share, "every_ms" => ms} = a, places)
        when is_number(share) and share > 0 and share <= 1 and is_integer(ms) and ms > 0 do
@@ -481,7 +494,10 @@ defmodule BezgelorData.QuestHoldouts do
       share: share / 1,
       every_ms: ms,
       text_ids: texts,
-      shares: Map.new(a["shares"] || %{}, fn {id, share} -> {String.to_integer(id), hit_share(share)} end),
+      shares:
+        Map.new(a["shares"] || %{}, fn {id, share} ->
+          {String.to_integer(id), hit_share(share)}
+        end),
       spells: Enum.map(a["spells"] || [], &attack_spell/1)
     }
   end
@@ -490,20 +506,34 @@ defmodule BezgelorData.QuestHoldouts do
     do: raise(ArgumentError, "defenders' attacked: a share (0 to 1) and every_ms, #{inspect(a)}")
 
   defp hit_share(share) when is_number(share) and share >= 0 and share <= 1, do: share / 1
-  defp hit_share(share), do: raise(ArgumentError, "defenders' attacked: a share is 0 to 1, #{inspect(share)}")
 
-  defp attack_spell(%{"creature_id" => creature, "spell" => spell, "shares" => [_ | _] = shares} = s)
+  defp hit_share(share),
+    do: raise(ArgumentError, "defenders' attacked: a share is 0 to 1, #{inspect(share)}")
+
+  defp attack_spell(
+         %{"creature_id" => creature, "spell" => spell, "shares" => [_ | _] = shares} = s
+       )
        when is_integer(creature) and is_integer(spell) do
     of_wave = s["of_wave"]
 
     unless of_wave == nil or (is_integer(of_wave) and of_wave > 0),
       do: raise(ArgumentError, "defenders' attacked: a spell's of_wave is above 0, #{inspect(s)}")
 
-    %{creature_id: creature, spell: spell, shares: Enum.map(shares, &hit_share/1), waves: s["waves"], of_wave: of_wave}
+    %{
+      creature_id: creature,
+      spell: spell,
+      shares: Enum.map(shares, &hit_share/1),
+      waves: s["waves"],
+      of_wave: of_wave
+    }
   end
 
   defp attack_spell(s),
-    do: raise(ArgumentError, "defenders' attacked: a spell has a creature_id, a spell and shares, #{inspect(s)}")
+    do:
+      raise(
+        ArgumentError,
+        "defenders' attacked: a spell has a creature_id, a spell and shares, #{inspect(s)}"
+      )
 
   defp leave(%{"speed" => speed} = l, places) when is_number(speed) and speed > 0 do
     case l do
@@ -518,11 +548,15 @@ defmodule BezgelorData.QuestHoldouts do
     end
   end
 
-  defp leave(l, _places), do: raise(ArgumentError, "defenders' leave: a speed above 0, #{inspect(l)}")
+  defp leave(l, _places),
+    do: raise(ArgumentError, "defenders' leave: a speed above 0, #{inspect(l)}")
 
   # One for each place.
   defp after_ms(%{"after_ms" => [_ | _] = each}, places) when length(each) == places, do: each
-  defp after_ms(%{"after_ms" => [_ | _]} = l, _places), do: raise(ArgumentError, "defenders' leave: one after_ms for each place, #{inspect(l)}")
+
+  defp after_ms(%{"after_ms" => [_ | _]} = l, _places),
+    do: raise(ArgumentError, "defenders' leave: one after_ms for each place, #{inspect(l)}")
+
   defp after_ms(l, places), do: List.duplicate(l["after_ms"] || 0, places)
 
   defp chatter(%{"creature_id" => creature_id, "text_ids" => texts, "every_ms" => [least, most]}),

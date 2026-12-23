@@ -50,7 +50,8 @@ defmodule BezgelorWorld.Script.Actions do
       `active_prop_id:` (the prop of the client's map the unit stands for: a
       door's gate), `stand_state:` (the pose sent whenever the unit comes into view),
       `keep_height: true` (keep the supplied height on creation instead of settling
-      onto terrain), `loot: true` (a creature script's spawn is its owner's add
+      onto terrain), `floor:` (the height of the floor it is spawned
+      on, for the fall of a flyer's corpse, `Zone.CorpseFall`), `loot: true` (a creature script's spawn is its owner's add
       and drops no loot without it; a map script's always drops),
       `experience: false` (its kill gives no experience; quests, challenges and
       achievements still count it). The creature's own scripts load. `stats_of:` a unit id: it casts with that creature's offensive stats (a boss's

@@ -3003,7 +3003,8 @@ Within each area the most gameplay-relevant entries come first.
 - **A dead flyer falls to the terrain straight below it** (#405; retail: dying
   flyers came down; the client never lowers a dead unit itself, and
   NexusForever's OnDeath sends nothing about movement). The landing height is
-  the client's own terrain (`BezgelorData.Terrain`, from the map files).
+  the client's own terrain (`BezgelorData.Terrain`, from the map files), or the
+  floor of a building where its spawn names one (`floor`).
   Where: `zone/corpse_fall.ex`. Status: designed (behaviour reference, the
   rest below guess).
 - **Who is a flyer: Creature2 flags 0x20 or 0x1000, not 0x200 (swimmers), not
@@ -6134,17 +6135,16 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
 - **Defenders who run in, and attackers who go for them (2026-12-22):** two options of a record's `defenders`.
   With `arrive` they appear at points of their own as it starts and run to their places at its speed, turn there to
   their `look` and keep the spell `pose` until it ends. With `attacked` the attackers go for the defenders and not for
-  the players: each picks one at random, first of those no other attacker is after, runs to 2.5 m from it (within 3.5
+  the players: each picks one at random, first of those no other attacker is after, runs to 2 m from it (within 3.5
   m it stays where it is) and swings at it with the auto-attacks of its model and what it holds every `every_ms`; one
   whose attack reaches farther than 5 m (a rifle) attacks from anywhere within that reach, and one farther off is sent
-  to 1 m inside it. One that has its defender in reach as it appears attacks 0.75 s later (the recording of "Brawn and
-  Brains" has the first loss 0.25 to 1.25 s after the constructs appear). Each swing takes that `share` of
+  to 1 m inside it. One that has its defender in reach as it appears attacks 0.75 s later. Each swing takes that `share` of
   the defender's maximum health, and the first one makes the defender say one of its `text_ids`, picked at random. As
   it sets out its viewers see it enter a fight, so that its client can say its own cry
   (Creature2ActionText, OnEnterCombat: reference, and heard as the attackers arrive in the recording of "Brawn and Brains"). An attacker a player hurts turns on that player, and goes for a defender again when that fight is over; it
   starts no fight with a player itself. A creature's own AI fights players only (`Zone.CreatureCombat`), so the script
   does this: the swings are casts the defender takes no damage from (`invulnerable`), and the health is taken beside
-  them, so no defender enters a fight; nor does one start a fight (`passive`) with an Exile who comes near. It looks
+  them, so no defender's own AI enters a fight; nor does one start a fight (`passive`) with an Exile who comes near. It looks
   at the attackers as they appear and every 0.25 s, and sends one that is out of reach again when it has not come 0.5 m nearer since the
   last look or its defender has moved 1 m since it was last sent, but not while it is rooted or incapacitated.
   Designed: all of these numbers and the choice of the defender; the recording of "A Vigilant Defense" (its own entry)
@@ -6159,8 +6159,9 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   Defense" (https://www.youtube.com/watch?v=jI__2rhHVUw&t=16792). Two show the player's buffs without it: "We Built This
   Sentry" (https://www.youtube.com/watch?v=Bfzosh-Ny0w&t=835) and "Hazard Pay"
   (https://www.youtube.com/watch?v=VFYgmq99D4Y&t=2371). What tells them apart is not known, so each record says it: reference
-  where recorded; the other holdouts do not give it. A death that does not end the run does not take it ("Auras at death").
-  Where: `designed_quest_holdouts.json` (`vigor`), `Scripts.PathHoldout` (`vigor/3`). Status: reference (as listed).
+  in 6648 and at the fourth pillar of 9183; at its fifth derived from that; in 9177, which no recording shows, mirrored
+  from it (guess); the other holdouts do not give it. A death that does not end the run does not take it ("Auras at death").
+  Where: `designed_quest_holdouts.json` (`vigor`), `Scripts.PathHoldout` (`vigor/3`). Status: reference, derived and guess (as listed).
 - **What the attackers of a quest holdout cost its defenders (2026-12-23):** more options of a record's `defenders`,
   set from a recording or, for a step that no recording shows, from the recorded step its record follows (guess);
   each quest's entry says what is chosen in them. `attacked` can give an attacker a share of its own (`shares`) and a Spell4
@@ -6181,11 +6182,16 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
     (https://www.youtube.com/watch?v=jI__2rhHVUw&t=16740). Read from the assistant's target frame, as he is not in the
     window: "Hazard Pay" 1 to 5%, he is at 89% at the worst and full within 5 s after the wave
     (https://www.youtube.com/watch?v=VFYgmq99D4Y&t=2380).
-  - Designed: several attackers of one defender stand 2.2 m apart round it, the first where it comes from, the others by
-    turns to its left and right (the recordings show them side by side, never in one another); a defender that neither
-    works nor holds a pose is seen to enter the fight as the first attacker sets out for it.
-  - A flyer among the attackers that dies comes to rest at the height of the point it came in at (`floor`), a building's
-    floor where the holdout is in one: the dead Wired Buzzard lies on the station's floor in "We Built This Sentry"
+  - Several attackers of one defender stand round it 1.5 m apart and 2 m from it, each at the free place nearest to the
+    side it comes from: measured on "Hazard Pay" (https://www.youtube.com/watch?v=VFYgmq99D4Y&t=2421), where they stand
+    round the player: five Runts 1.3 to 1.7 m apart and 1.2 to 2.5 m from him, in an arc of 160 to 200 degrees on the side
+    they came from, three Runts 1.7 to 2.0 m apart (to about 0.3 m, the scale to 10%). That it is the same round a
+    defender: guess, no frame shows a pack at one.
+  - Designed: a defender that neither
+    works nor holds a pose, and is not the unit the holdout was started with, is seen to enter the fight as the first
+    attacker sets out for it. Defenders who run off keep to the terrain where the straight line is more than 1.5 m from it.
+  - A flyer among the attackers that came in on a building's floor (its point has a height of its own, more than 2 m from
+    the terrain there) comes to rest at that height when it dies (`floor`): the dead Wired Buzzard lies on the station's floor in "We Built This Sentry"
     (https://www.youtube.com/watch?v=Bfzosh-Ny0w&t=855). A flyer of any other spawn still falls to the terrain
     (`Zone.CorpseFall`).
   - Guess: that a defender can die, and that the run goes on while one lives (no recording shows a death; the client

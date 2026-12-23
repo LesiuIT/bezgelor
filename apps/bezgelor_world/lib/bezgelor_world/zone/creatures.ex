@@ -1500,7 +1500,12 @@ defmodule BezgelorWorld.Zone.Creatures do
     end_auras_on_death(creature_state)
 
     position =
-      case CorpseFall.landing(world_id, creature_state.entity.creature_id, died_at, own_floor(creature_state)) do
+      case CorpseFall.landing(
+             world_id,
+             creature_state.entity.creature_id,
+             died_at,
+             own_floor(creature_state)
+           ) do
         {:fall, landing, fall_ms} ->
           fall_corpse(creature_state, world_id, died_at, landing, fall_ms)
 

@@ -178,7 +178,10 @@ defmodule BezgelorWorld.Zone.CorpseFallTest do
 
       for {floor, rest} <- [{c.y - 1.0, c.y}, {c.y - 5.0, c.y - 5.0}] do
         {guid, cs} = loaded(Map.put(c.spawn, :floor, floor))
-        assert {{:ok, :killed, _}, cs} = Creatures.damage(cs, guid, 0x2000_0001, 10_000_000, now())
+
+        assert {{:ok, :killed, _}, cs} =
+                 Creatures.damage(cs, guid, 0x2000_0001, 10_000_000, now())
+
         {_, y, _} = Creatures.get(cs, guid, now()).entity.position
         assert_in_delta y, rest, 0.2
       end
