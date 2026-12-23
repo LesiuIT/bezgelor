@@ -5872,12 +5872,8 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   lost, at once, or, where the record says so, after they ran to a point or a distance straight out from the place at
   its speed, the run kept open until they are gone (no new run of it starts meanwhile; a script reload takes them at
   once). A Soldier's defenders keep their place beside the beacon. A player can't hurt them, nor they a player ("Units
-  a holdout defends can't be hurt by players"). Not done, where the record does not ask for it (`attacked`, the next
-  entry): the attackers do not go for the defenders, only for the players who take part. The recordings show them hurt (BezScemy, WildStar F2P PVE - Medic Gameplay Walkthrough Part
-  26 - Western Grimvault Questing (2017), https://www.youtube.com/watch?v=Bfzosh-Ny0w&t=852, 14:12 to 14:15: an Eldan
-  Repair Construct's plate at 18k, then 17.9k, of 21k in the first wave of "We Built This Sentry"), but here the
-  attackers are sent only at the players (`engage`) and their attacks hit only their target, so in play the defenders
-  are not hurt.
+  a holdout defends can't be hurt by players"). Without `attacked` (the next entry) the attackers go only for the
+  players who take part.
   Where: `BezgelorData.QuestHoldouts` (`defenders`, `defenders/0`), `Scripts.PathHoldout` (`defenders/3`, `look_at/3`,
   `defenders_go/2`, `on_unload/1`), `Faction.protected_defender?/1`. Status: designed.
 - **Defenders who run in, and attackers who go for them (2026-12-22):** two options of a record's `defenders`.
@@ -5896,6 +5892,26 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   shows the attackers of one wave at two defenders, not always the nearest.
   Where: `BezgelorData.QuestHoldouts` (`arrive`, `attacked`), `Scripts.PathHoldout` (`defenders_come/2`,
   `attack_defenders/2`). Status: designed.
+- **What the attackers of a quest holdout cost its defenders (2026-12-23):** more options of a record's `defenders`,
+  each set only where a recording shows it. `attacked` can give an attacker a share of its own (`shares`) and a Spell4
+  it opens with, once, when its defender is in the spell's range (`spells`; one of 5 m or less from where it swings):
+  each execution of the cast costs its own share at the cast's own time (`Spell.CastMethod.schedule/2`), unless the cast
+  was stopped or its caster is dead; a player who hits the caster meanwhile does not stop it. `health` is the share of
+  their health they come in with; `mends_ms` how long after a wave is dead they have that much again, at once. With
+  `starter` the one attacked is the unit it was started with.
+  - Measured on the health rings of the holdout window, 4 frames a second (a full ring is an arc of 270 degrees):
+    "We Built This Sentry" 2 to 4% a hit, the worst construct at 83%, all three full 1.75 s after the first wave
+    (https://www.youtube.com/watch?v=Bfzosh-Ny0w&t=844); "Brawn and Brains" 4 to 7% a hit, once 11%, the worst
+    scientist at 73%, nothing back between the waves (https://www.youtube.com/watch?v=s-BcN7FxYtI&t=523); "A Vigilant
+    Defense" 3%, a bite of three hits of 3, 3 and 7%, one hit of 28%, they come in at 71 to 77%
+    (https://www.youtube.com/watch?v=jI__2rhHVUw&t=16740); "Hazard Pay" 1 to 5%, the assistant at 89% at the worst and
+    full within 5 s after the wave (https://www.youtube.com/watch?v=VFYgmq99D4Y&t=2380).
+  - Guess: that a defender can die, and that the run goes on while one lives (no recording shows a death; the client
+    has a loss by the defenders' death, `FailDefenceDeath`); that the unit a holdout was started with cannot (it is
+    left with 1 health: its event is not of the Defend kind, and the client has no loss for it), and that it has all
+    its health again as the run ends.
+  Where: `BezgelorData.QuestHoldouts` (`attacked`, `health`, `mends_ms`, `starter`), `Scripts.PathHoldout` (`hunt/5`,
+  `opening/3`, `blow/3`, `made_whole/2`). Status: designed, from the recordings.
 - **A quest step's unit gives the spell the next step's units ask for.** Two
   quests ask, on a step's units, for UnderSpell(S) with a condition on the
   quest, while the step before has only the generic activate spell 1817:

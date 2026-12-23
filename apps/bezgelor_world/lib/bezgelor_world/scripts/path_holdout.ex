@@ -35,7 +35,8 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
       run in from points of their own as it starts;
     * where its plan says so (`defend_attacked`), its attackers go for them, not for the players, until a player hurts
       them. A creature's own AI fights players only, so this script walks them there, has them swing, and takes the
-      health the swings cost (`attack_defenders/2`);
+      health the swings cost (`attack_defenders/2`). One can open with a spell of its own, whose telegraph the players see;
+      the one attacked can be the unit it was started with; and those attacked can be whole again after each wave;
     * the map's scripts are told of the end (`{:quest_holdout_ended, objective_id}`): its reason and its players.
   """
   use BezgelorWorld.Script, name: "PathHoldout"
@@ -54,6 +55,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
   alias BezgelorWorld.Path.Holdout
   alias BezgelorWorld.Script.Context
   alias BezgelorWorld.Scripts.QuestHoldouts
+  alias BezgelorWorld.Spell.CastMethod
   alias BezgelorWorld.Zone.CreatureCombat
 
   @area_check_ms 2_000
@@ -62,6 +64,10 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
   # Where one stands to swing at a defender, and how near it must be to swing (m).
   @swing_from 2.5
   @swing_reach 3.5
+  # Spells of a range up to this are cast from where one swings (Spell4 maxRange of the melee spells, m).
+  @melee_range 5.0
+  # A cast's last execution comes as its caster stops standing for it: looked at this much before (ms).
+  @blow_early 20
   # One on its way has come at least this much nearer since the last look (m).
   @nearer 0.5
 
@@ -87,6 +93,9 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
       # (each defender's place in the plan, and what each attacker who goes for one is about)
       posts: %{},
       hunts: %{},
+      # (the wave each of those attackers came in, and who has cast the spell it opens with)
+      waves_of: %{},
+      opened: MapSet.new(),
       mode: :initial_delay,
       done: false
     }
@@ -96,7 +105,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
     :telemetry.execute([:bezgelor, :path, :holdout, :started], %{count: 1}, telemetry(state))
 
     defend =
-      if Holdout.defend?(plan),
+      if Holdout.defend?(plan) or Map.get(plan, :defend_starter, false),
         do: defenders(plan, position, look_at(state.starter, position, ctx)),
         else: []
 
@@ -142,6 +151,9 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
     spawns ++ [{:timer, :status, 1}, {:timer, :defenders_come, 1} | cast] ++ hunt
   end
 
+  defp defenders(%{defend_starter: true}, _position, _look),
+    do: [{:timer, :defenders_come, 1}, {:timer, :attack_defenders, @hunt_ms}]
+
   defp defenders(plan, position, _look),
     do:
       for(c <- plan.defend, do: {:spawn, c, offset(position, 4.0), own_level(%{tag: :defend}, c)})
@@ -153,14 +165,52 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
     starts = if plan.defend_arrive, do: plan.defend_arrive.from, else: at
 
     posts =
-      for unit <- Context.spawned(ctx, :defend),
+      for unit <- protected(s, ctx),
           %{position: here} <- [Context.creature(ctx, unit)],
           into: %{},
           do: {unit, nearest_index(starts, here)}
 
-    unhurt = if plan.defend_attacked, do: [{:set_flags, {:spawned, :defend}, %{invulnerable: true, passive: true}}], else: []
-    {unhurt ++ defenders_run(plan, posts, ctx), %{s | posts: posts}}
+    s = %{s | posts: posts}
+
+    unhurt =
+      if plan.defend_attacked,
+        do: for({unit, _} <- posts, do: {:set_flags, unit, %{invulnerable: true, passive: true}}),
+        else: []
+
+    hurt = if plan.defend_health, do: made_whole(s, ctx), else: []
+    {unhurt ++ hurt ++ defenders_run(plan, posts, ctx), s}
   end
+
+  # Whom the attackers go for: the plan's defenders, or the unit it was started with.
+  defp protected(%{plan: %{defend_starter: true}, starter: starter}, _ctx), do: Enum.take(starter, 1)
+  defp protected(_s, ctx), do: Context.spawned(ctx, :defend)
+
+  # Each one alive has the health it came with.
+  defp made_whole(s, ctx) do
+    for unit <- protected(s, ctx),
+        %{alive?: true, max_health: max} <- [Context.creature(ctx, unit)],
+        do: {:set_health, unit, max(round(max * came_with(s, unit)), 1)}
+  end
+
+  defp came_with(%{plan: %{defend_health: [_ | _] = shares}, posts: posts}, unit),
+    do: Enum.at(shares, Map.get(posts, unit, 0))
+
+  defp came_with(_s, _unit), do: 1.0
+
+  # The unit it was started with is as it was before.
+  defp starter_let_go(%{plan: %{defend_starter: true}} = s, ctx) do
+    for unit <- protected(s, ctx),
+        action <- [{:set_flags, unit, %{invulnerable: false, passive: false}}, {:set_health, unit, {:pct, 100}}],
+        do: action
+  end
+
+  defp starter_let_go(_s, _ctx), do: []
+
+  # A wave is dead, and another comes: those attacked are whole again a while later, where the plan says so.
+  defp mend(%{plan: %{defend_mends_ms: ms}}) when is_integer(ms), do: [{:timer, :mend, Holdout.scale(ms)}]
+  defp mend(_s), do: []
+
+  defp nearest_index([], _here), do: 0
 
   defp nearest_index(points, here) do
     {_, i} = points |> Enum.with_index() |> Enum.min_by(fn {point, _} -> Context.distance(point, here) end)
@@ -195,7 +245,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
   # meanwhile; a rooted one is not sent, but swings at a defender in reach.
   defp attack_defenders(s, ctx) do
     living =
-      for unit <- Context.spawned(ctx, :defend),
+      for unit <- protected(s, ctx),
           %{alive?: true} = view <- [Context.creature(ctx, unit)],
           into: %{},
           do: {unit, view}
@@ -203,8 +253,9 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
     idle =
       for unit <- Context.spawned(ctx, :wave),
           %{alive?: true, ai_state: :idle} = view <- [Context.creature(ctx, unit)],
-          do: Map.put(view, :held, Context.held(ctx, unit))
+          do: view |> Map.put(:held, Context.held(ctx, unit)) |> Map.put(:casting?, Context.casting?(ctx, unit))
 
+    s = %{s | waves_of: Enum.reduce(idle, s.waves_of, &Map.put_new(&2, &1.guid, s.wave))}
     hunts = Map.take(s.hunts, for(a <- idle, do: a.guid))
 
     {actions, hunts, _living} =
@@ -219,7 +270,8 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
         end
       end)
 
-    {actions ++ [{:timer, :attack_defenders, @hunt_ms}], %{s | hunts: hunts}}
+    opened = for {unit, %{opened?: true}} <- hunts, into: s.opened, do: unit
+    {actions ++ [{:timer, :attack_defenders, @hunt_ms}], %{s | hunts: hunts, opened: opened}}
   end
 
   # Whom an attacker goes for: the one it is after while that one lives, else one picked at random, first of those
@@ -240,15 +292,25 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
     end
   end
 
-  defp new_hunt(target), do: %{target: target, away: nil, sent_at: nil, swings: 0, swing_at: nil}
+  defp new_hunt(target), do: %{target: target, away: nil, sent_at: nil, swings: 0, swing_at: nil, opened?: false}
 
   defp hunt(s, attacker, hunt, living, now) do
     target = living[hunt.target]
     away = Context.distance(attacker.position, target.position)
+    opener = opener(s, attacker)
 
     cond do
       attacker.held == :incapacitated ->
         {[], %{hunt | away: nil}, living}
+
+      attacker.casting? and MapSet.member?(s.opened, attacker.guid) ->
+        {[], hunt, living}
+
+      opener != nil and away <= opener_reach(opener) ->
+        {ms, blows} = opening(opener, attacker.guid, hunt.target)
+        cast = {:cast, attacker.guid, opener.spell, hunt.target, stand: :phases}
+        hunt = %{hunt | away: nil, sent_at: nil, opened?: true, swings: hunt.swings + 1, swing_at: now + ms}
+        {[{:stop, attacker.guid}, cast | blows] ++ cry(s, %{hunt | swings: 0}), hunt, living}
 
       away > @swing_reach ->
         # (one that comes nearer, and whose defender has moved less than 1 m since its last order, keeps its way; any
@@ -264,14 +326,71 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
              %{hunt | sent_at: target.position}, living}
 
       hunt.swing_at == nil or now >= hunt.swing_at ->
-        %{share: share, every_ms: every} = s.plan.defend_attacked
-        health = max(target.health - max(round(target.max_health * share), 1), 0)
+        %{share: share, shares: shares, every_ms: every} = s.plan.defend_attacked
+        health = left(s, target, Map.get(shares, attacker.creature_id, share))
         hit = swing(attacker, hunt) ++ cry(s, hunt) ++ hurt(hunt.target, health)
         living = if health == 0, do: Map.delete(living, hunt.target), else: put_in(living[hunt.target].health, health)
         {hit, %{hunt | away: nil, sent_at: nil, swings: hunt.swings + 1, swing_at: now + every}, living}
 
       true ->
         {[], hunt, living}
+    end
+  end
+
+  # A defender's health after a hit that costs `share` of all it can have (the unit it was started with never dies of it).
+  defp left(s, target, share) do
+    least = if s.plan.defend_starter, do: 1, else: 0
+    max(target.health - max(round(target.max_health * share), 1), least)
+  end
+
+  # The spell this attacker opens with, unless it has cast it.
+  defp opener(s, %{guid: guid, creature_id: creature}) do
+    if not MapSet.member?(s.opened, guid) do
+      wave = s.waves_of[guid]
+
+      Enum.find(s.plan.defend_attacked.spells, fn spell ->
+        spell.creature_id == creature and (spell.waves == nil or wave in spell.waves)
+      end)
+    end
+  end
+
+  # One that reaches no farther than a swing is cast from where one swings.
+  defp opener_reach(%{spell: spell}) do
+    case BezgelorData.get_spell(spell) do
+      {:ok, %{max_range: range}} when is_number(range) and range > @melee_range -> range
+      _ -> @swing_reach
+    end
+  end
+
+  # How long it stands for the spell, and what each execution that hurts costs its defender, when it comes
+  # (`CastMethod.schedule/2`, the cast's own times).
+  defp opening(%{spell: spell, shares: shares}, attacker, target) do
+    case BezgelorData.get_spell(spell) do
+      {:ok, spell4} ->
+        steps = CastMethod.schedule(spell4, Map.get(spell4, :cast_time) || 0).steps
+
+        blows =
+          for {%{at: at}, i} <- Enum.with_index(steps),
+              share = Enum.at(shares, i, 0.0),
+              share > 0,
+              do: {:timer, {:blow, attacker, i}, max(at - @blow_early, 1), %{attacker: attacker, target: target, share: share}}
+
+        {max(List.last(steps).at, CastMethod.stand_ms(spell4)), blows}
+
+      _ ->
+        {0, []}
+    end
+  end
+
+  # An execution of an opening spell: it hurts unless the cast was stopped or its caster is dead. One a player fights
+  # meanwhile finishes it.
+  defp blow(s, %{attacker: attacker, target: target, share: share}, ctx) do
+    with true <- Context.casting?(ctx, attacker),
+         %{alive?: true} <- Context.creature(ctx, attacker),
+         %{alive?: true} = view <- Context.creature(ctx, target) do
+      hurt(target, left(s, view, share))
+    else
+      _ -> []
     end
   end
 
@@ -479,6 +598,16 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
     if s.done, do: :ok, else: attack_defenders(s, ctx)
   end
 
+  def on_timer({:blow, _attacker, _execution}, blow, ctx) do
+    s = state(ctx)
+    if s.done, do: :ok, else: blow(s, blow, ctx)
+  end
+
+  def on_timer(:mend, _data, ctx) do
+    s = state(ctx)
+    if s.done or not wave_cleared?(s, ctx), do: :ok, else: made_whole(s, ctx)
+  end
+
   def on_timer({:defender_off, unit}, to, ctx),
     do: [{:move_to, unit, to, state(ctx).plan.defend_leave.speed}]
 
@@ -649,7 +778,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
             # (never later than the window's clock says)
             now = now(ctx)
             pause = min(Holdout.clear_pause_ms(s.plan), max(s.next_wave_at - now, 0))
-            {cleared_lines(s) ++ [{:timer, :wave, pause}], %{s | next_wave_at: now + pause}}
+            {cleared_lines(s) ++ mend(s) ++ [{:timer, :wave, pause}], %{s | next_wave_at: now + pause}}
         end
 
       true ->
@@ -782,7 +911,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
 
     free = starter_in_use(s, notify, false) ++ starter_look(s.plan, :idle)
 
-    {ends ++ free ++ rewards ++ clean_up(s, reason) ++ defenders_rise(s) ++ [{:cancel_timers} | defenders_go(s, ctx)],
+    {ends ++ free ++ rewards ++ clean_up(s, reason) ++ defenders_rise(s) ++ starter_let_go(s, ctx) ++ [{:cancel_timers} | defenders_go(s, ctx)],
      %{s | done: true, mode: :inactive}}
   end
 

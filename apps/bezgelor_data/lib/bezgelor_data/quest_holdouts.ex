@@ -56,7 +56,14 @@ defmodule BezgelorData.QuestHoldouts do
       there to their `look` and take the pose until it ends. Where `attacked` (`share`, `every_ms`, and where wanted
       `text_ids`, a list for each place) is given, the attackers go for them, not for the players, until a player
       hurts them: each picks one, runs to it and swings at it every `every_ms`, which takes that `share` of its health
-      (0 to 1); as it begins, the one attacked says one of its `text_ids`, picked at random.
+      (0 to 1); as it begins, the one attacked says one of its `text_ids`, picked at random. An attacker whose hits cost
+      another share has it in `shares` (Creature2 id to share). `spells` (`creature_id`, `spell`, `shares`, and where
+      wanted `waves`, numbered from 1) names the Spell4 an attacker opens with, once, as its defender comes in its
+      range: `shares` is what each of its executions costs, in their order (0 for one that hurts nobody).
+      `health` is the share of their health they come in with (one for all, or one for each place). `mends_ms` is how
+      long after a wave is dead they have that much again. `{"starter": true}` in place of the creatures and places
+      makes the unit it starts with the one attacked, in an event of any kind: it is not in the window, never dies of
+      it, and has all its health again as the run ends.
 
   `BezgelorWorld.Scripts.QuestHoldouts` starts them, `BezgelorWorld.Scripts.PathHoldout` runs them.
   """
@@ -115,7 +122,19 @@ defmodule BezgelorData.QuestHoldouts do
             }
             | nil,
           defend_attacked:
-            %{share: float(), every_ms: pos_integer(), text_ids: [[pos_integer()]] | nil} | nil,
+            %{
+              share: float(),
+              every_ms: pos_integer(),
+              text_ids: [[pos_integer()]] | nil,
+              shares: %{pos_integer() => float()},
+              spells: [
+                %{creature_id: pos_integer(), spell: pos_integer(), shares: [float()], waves: [pos_integer()] | nil}
+              ]
+            }
+            | nil,
+          defend_starter: boolean(),
+          defend_health: [float()] | nil,
+          defend_mends_ms: pos_integer() | nil,
           lines: [
             %{
               on: :start | :approach | {:wave | :cleared, non_neg_integer()} | :won,
@@ -271,6 +290,9 @@ defmodule BezgelorData.QuestHoldouts do
         defend_leave: defenders.leave,
         defend_arrive: defenders.arrive,
         defend_attacked: defenders.attacked,
+        defend_starter: defenders.starter,
+        defend_health: defenders.health,
+        defend_mends_ms: defenders.mends_ms,
         lines: Enum.map(r["lines"] || [], &line/1),
         poses: Enum.map(r["poses"] || [], &pose/1),
         walks: Enum.map(r["walks"] || [], &walk/1),
@@ -337,6 +359,19 @@ defmodule BezgelorData.QuestHoldouts do
   defp look([idle, running, ms]), do: %{idle: idle, running: running, ms: ms}
   defp look(nil), do: nil
 
+  # The unit it starts with is the one attacked.
+  defp defenders(%{"starter" => true, "attacked" => %{}} = d) do
+    if Enum.any?(~w(at creature_id creatures cast leave arrive health), &is_map_key(d, &1)),
+      do: raise(ArgumentError, "defenders: the starter has no place, spell or way of its own, #{inspect(d)}")
+
+    %{
+      defenders(nil)
+      | starter: true,
+        attacked: attacked(d["attacked"], 1),
+        mends_ms: mends_ms(d["mends_ms"])
+    }
+  end
+
   defp defenders(%{"at" => at} = d) do
     creatures = d["creatures"] || List.duplicate(d["creature_id"], length(at))
 
@@ -349,12 +384,41 @@ defmodule BezgelorData.QuestHoldouts do
       cast: d["cast"] && %{spell: d["cast"]["spell"], after_ms: d["cast"]["after_ms"] || 0},
       leave: d["leave"] && leave(d["leave"]),
       arrive: d["arrive"] && arrive(d["arrive"], length(at)),
-      attacked: d["attacked"] && attacked(d["attacked"], length(at))
+      attacked: d["attacked"] && attacked(d["attacked"], length(at)),
+      starter: false,
+      health: d["health"] && health(d["health"], length(at)),
+      mends_ms: mends_ms(d["mends_ms"])
     }
   end
 
   defp defenders(nil),
-    do: %{creatures: [], at: [], cast: nil, leave: nil, arrive: nil, attacked: nil}
+    do: %{
+      creatures: [],
+      at: [],
+      cast: nil,
+      leave: nil,
+      arrive: nil,
+      attacked: nil,
+      starter: false,
+      health: nil,
+      mends_ms: nil
+    }
+
+  defp health(share, places) when is_number(share), do: health(List.duplicate(share, places), places)
+
+  defp health(shares, places) when is_list(shares) and length(shares) == places do
+    unless Enum.all?(shares, &(is_number(&1) and &1 > 0 and &1 <= 1)),
+      do: raise(ArgumentError, "defenders' health: shares above 0, at most 1, #{inspect(shares)}")
+
+    Enum.map(shares, &(&1 / 1))
+  end
+
+  defp health(shares, _places),
+    do: raise(ArgumentError, "defenders' health: one share, or one for each place, #{inspect(shares)}")
+
+  defp mends_ms(nil), do: nil
+  defp mends_ms(ms) when is_integer(ms) and ms > 0, do: ms
+  defp mends_ms(ms), do: raise(ArgumentError, "defenders' mends_ms: above 0, #{inspect(ms)}")
 
   defp arrive(%{"from" => from, "speed" => speed} = a, places)
        when is_number(speed) and speed > 0 and length(from) == places do
@@ -389,11 +453,27 @@ defmodule BezgelorData.QuestHoldouts do
           "defenders' attacked: one list of text_ids for each place, #{inspect(a)}"
         )
 
-    %{share: share / 1, every_ms: ms, text_ids: texts}
+    %{
+      share: share / 1,
+      every_ms: ms,
+      text_ids: texts,
+      shares: Map.new(a["shares"] || %{}, fn {id, share} -> {String.to_integer(id), hit_share(share)} end),
+      spells: Enum.map(a["spells"] || [], &attack_spell/1)
+    }
   end
 
   defp attacked(a, _places),
     do: raise(ArgumentError, "defenders' attacked: a share (0 to 1) and every_ms, #{inspect(a)}")
+
+  defp hit_share(share) when is_number(share) and share >= 0 and share <= 1, do: share / 1
+  defp hit_share(share), do: raise(ArgumentError, "defenders' attacked: a share is 0 to 1, #{inspect(share)}")
+
+  defp attack_spell(%{"creature_id" => creature, "spell" => spell, "shares" => [_ | _] = shares} = s)
+       when is_integer(creature) and is_integer(spell),
+       do: %{creature_id: creature, spell: spell, shares: Enum.map(shares, &hit_share/1), waves: s["waves"]}
+
+  defp attack_spell(s),
+    do: raise(ArgumentError, "defenders' attacked: a spell has a creature_id, a spell and shares, #{inspect(s)}")
 
   defp leave(%{"speed" => speed} = l) when is_number(speed) and speed > 0 do
     case l do
