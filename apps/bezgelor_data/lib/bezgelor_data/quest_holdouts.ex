@@ -61,7 +61,7 @@ defmodule BezgelorData.QuestHoldouts do
       wanted `waves`, numbered from 1) names the Spell4 an attacker opens with, once, as its defender comes in its
       range: `shares` is what each of its executions costs, in their order (0 for one that hurts nobody).
       `health` is the share of their health they come in with (one for all, or one for each place). `mends_ms` is how
-      long after a wave is dead they have that much again. `{"starter": true}` in place of the creatures and places
+      long after every attacker come so far is dead, with a wave still to come, they have that much again. `{"starter": true}` in place of the creatures and places
       makes the unit it starts with the one attacked, in an event of any kind: it is not in the window, never dies of
       it, and has all its health again as the run ends.
 

@@ -5888,38 +5888,40 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   them, so no defender enters a fight; nor does one start a fight (`passive`) with an Exile who comes near. It looks
   at the attackers every 0.5 s, and sends one that is out of reach again when it has not come 0.5 m nearer since the
   last look or its defender has moved 1 m since it was last sent, but not while it is rooted or incapacitated.
-  Designed: all of these numbers and the choice of the defender; the recording of "A Vigilant Defense" (next entry)
+  Designed: all of these numbers and the choice of the defender; the recording of "A Vigilant Defense" (its own entry)
   shows the attackers of one wave at two defenders, not always the nearest.
   Where: `BezgelorData.QuestHoldouts` (`arrive`, `attacked`), `Scripts.PathHoldout` (`defenders_come/2`,
   `attack_defenders/2`). Status: designed.
 - **Who takes part in a quest holdout has "Vigor" (2026-12-23):** Spell4 33794 "[Holdout Buff] Vigor - Heal over time",
-  50 health every 2 s with no end of its own, from the start (or their joining) to the end, their death or their leaving. In three
+  50 health every 2 s with no end of its own, from the start (or their joining) to the end or their leaving. In three
   recordings: its icon (UI_ss_knckdwnsgl) comes to the player's buffs with "Holdout starting!" and is gone after the
   victory in "Brawn and Brains" (https://www.youtube.com/watch?v=s-BcN7FxYtI&t=517, with heals of 50 and 52) and stands
   there through "A Vigilant Defense" (https://www.youtube.com/watch?v=jI__2rhHVUw&t=16792), and a player of full health
-  is healed "+0" every 2.0 s in "Hazard Pay" (https://www.youtube.com/watch?v=VFYgmq99D4Y&t=2397): reference. Designed:
-  one who died has it again once alive, at the next check of who is there (2 s). A Soldier's holdouts do not give it
+  is healed "+0" every 2.0 s in "Hazard Pay" (https://www.youtube.com/watch?v=VFYgmq99D4Y&t=2397): reference. A
+  death that does not end the run does not take it ("Auras at death"). A Soldier's holdouts do not give it
   yet: none of these recordings shows one. Where: `Scripts.PathHoldout` (`vigor/3`). Status: reference (as listed).
 - **What the attackers of a quest holdout cost its defenders (2026-12-23):** more options of a record's `defenders`,
-  each set only where a recording shows it. `attacked` can give an attacker a share of its own (`shares`) and a Spell4
+  set from a recording or, for a step that no recording shows, from the recorded step its record follows (guess);
+  each quest's entry says what is chosen in them. `attacked` can give an attacker a share of its own (`shares`) and a Spell4
   it opens with, once, when its defender is in the spell's range (`spells`; one of 5 m or less from where it swings):
   each execution of the cast costs its own share at the cast's own time (`Spell.CastMethod.schedule/2`), unless the cast
   was stopped or its caster is dead; a player who hits the caster meanwhile does not stop it. `health` is the share of
-  their health they come in with; `mends_ms` how long after a wave is dead they have that much again, at once. With
-  `starter` the one attacked is the unit it was started with.
+  their health they come in with; `mends_ms` how long after every attacker come so far is dead, with a wave still to
+  come, they have that much again, at once. With `starter` the one attacked is the unit it was started with.
   - Measured on the health rings of the holdout window, 4 frames a second (a full ring is an arc of 270 degrees):
     "We Built This Sentry" 2 to 4% a hit, the worst construct at 83%, all three full 1.75 s after the first wave
     (https://www.youtube.com/watch?v=Bfzosh-Ny0w&t=844); "Brawn and Brains" 4 to 7% a hit, once 11%, the worst
     scientist at 73%, nothing back between the waves (https://www.youtube.com/watch?v=s-BcN7FxYtI&t=523); "A Vigilant
     Defense" 3%, a bite of three hits of 3, 3 and 7%, one hit of 28%, they come in at 71 to 77%
-    (https://www.youtube.com/watch?v=jI__2rhHVUw&t=16740); "Hazard Pay" 1 to 5%, the assistant at 89% at the worst and
-    full within 5 s after the wave (https://www.youtube.com/watch?v=VFYgmq99D4Y&t=2380).
+    (https://www.youtube.com/watch?v=jI__2rhHVUw&t=16740). Read from the assistant's target frame, as he is not in the
+    window: "Hazard Pay" 1 to 5%, he is at 89% at the worst and full within 5 s after the wave
+    (https://www.youtube.com/watch?v=VFYgmq99D4Y&t=2380).
   - Guess: that a defender can die, and that the run goes on while one lives (no recording shows a death; the client
     has a loss by the defenders' death, `FailDefenceDeath`); that the unit a holdout was started with cannot (it is
     left with 1 health: its event is not of the Defend kind, and the client has no loss for it), and that it has all
     its health again as the run ends.
   Where: `BezgelorData.QuestHoldouts` (`attacked`, `health`, `mends_ms`, `starter`), `Scripts.PathHoldout` (`hunt/5`,
-  `opening/3`, `blow/3`, `made_whole/2`). Status: designed, from the recordings.
+  `opening/3`, `blow/3`, `made_whole/2`). Status: guess (the guesses), the rest designed, from the recordings.
 - **A quest step's unit gives the spell the next step's units ask for.** Two
   quests ask, on a step's units, for UnderSpell(S) with a condition on the
   quest, while the step before has only the generic activate spell 1817:

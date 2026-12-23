@@ -188,11 +188,13 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
   defp protected(%{plan: %{defend_starter: true}, starter: starter}, _ctx), do: Enum.take(starter, 1)
   defp protected(_s, ctx), do: Context.spawned(ctx, :defend)
 
-  # Each one alive has the health it came with.
-  defp made_whole(s, ctx) do
+  # Each one alive has the health it came with. (`:mend`: only one who has less, not one a player healed beyond it.)
+  defp made_whole(s, ctx, how \\ :come) do
     for unit <- protected(s, ctx),
-        %{alive?: true, max_health: max} <- [Context.creature(ctx, unit)],
-        do: {:set_health, unit, max(round(max * came_with(s, unit)), 1)}
+        %{alive?: true, health: health, max_health: max} <- [Context.creature(ctx, unit)],
+        whole = max(round(max * came_with(s, unit)), 1),
+        how == :come or health < whole,
+        do: {:set_health, unit, whole}
   end
 
   defp came_with(%{plan: %{defend_health: [_ | _] = shares}, posts: posts}, unit),
@@ -462,7 +464,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
 
   defp starter(_plan, _position, _ctx), do: []
 
-  # Those of `players` in a quest's holdout who are alive and have no Vigor get it (again after a death, which took it).
+  # Those of `players` in a quest's holdout who are alive and have no Vigor get it.
   defp vigor(s, players, ctx) do
     for guid <- players,
         Holdout.quest?(s.plan),
@@ -619,7 +621,7 @@ defmodule BezgelorWorld.Scripts.PathHoldout do
 
   def on_timer(:mend, _data, ctx) do
     s = state(ctx)
-    if s.done or not wave_cleared?(s, ctx), do: :ok, else: made_whole(s, ctx)
+    if s.done, do: :ok, else: made_whole(s, ctx, :mend)
   end
 
   def on_timer({:defender_off, unit}, to, ctx),
