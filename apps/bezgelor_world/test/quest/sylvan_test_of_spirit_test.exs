@@ -362,10 +362,11 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
     end
 
     # The same saved log on the glade side, then a walk out of the glade within world 51: the form
-    # must go by itself, as an abandon's does, and the bar with it. Nothing is injected: the player
-    # walks over ground the terrain has, and the server works the area out from its map, enters the
-    # new area and processes the log (the connection's own path, `WorldZone.moved/2` ->
-    # `Zone.Instance.zone_entered/3`).
+    # must go by itself, as an abandon's does, and the bar with it. Then the same points back into
+    # the glade: the form comes back once, and walking on inside grants no second one. Nothing is
+    # injected: the player walks over ground the terrain has, and the server works the area out from
+    # its map, enters the new area and processes the log (the connection's own path,
+    # `WorldZone.moved/2` -> `Zone.Instance.zone_entered/3`).
     @tag :terrain
     @tag :zone_map
     test "the form goes when the player walks out of the glade, still in world 51", %{
@@ -467,6 +468,114 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
                "#{@beyond_glade} (world #{world}, areas #{@glade} at z #{start_z} -> " <>
                "#{@beyond_glade} at z #{destination_z}, position #{inspect(position)}, " <>
                "spell #{@vind_form})"
+
+      # The way out's own packets, read off before the return's, so the entry's one grant of the
+      # form and its bar is not read as the return's: a barrier through the player's connection
+      # says every packet of the way out has arrived. (A hide of the bar, sent as the form went,
+      # names set 0 and is no grant.)
+      outward = flush_connection(zone, guid)
+
+      assert Enum.count(outward, &show_bar?(&1, @bar_set)) == 1,
+             "the way out holds #{Enum.count(outward, &show_bar?(&1, @bar_set))} " <>
+               "ServerShowActionBar of bar #{@bar_set}, not the entry's one " <>
+               "(world #{world}, areas #{@glade} -> #{@beyond_glade})"
+
+      # The same terrain points back, the current endpoint left out, through the same calls as on
+      # the way out: the zone takes each position (`Instance.player_moved/4`) and the connection
+      # works out the area at it (`WorldZone.moved/2`). The walk crosses 1828 -> 300 at z -2683 and
+      # goes on inside the glade.
+      back = points |> Enum.reverse() |> tl()
+      {_, _, back_z} = hd(back)
+      {_, _, back_last_z} = List.last(back)
+
+      assert for({_, _, z} <- back, do: z) == [-2685.0, -2684.0, -2683.0, -2682.0, -2681.0]
+
+      assert Enum.map(back, &ZoneMap.zone_at(world, &1)) ==
+               [{:ok, @beyond_glade}, {:ok, @beyond_glade} | List.duplicate({:ok, @glade}, 3)]
+
+      session =
+        Enum.reduce(back, session, fn position, session ->
+          Instance.player_moved(zone, guid, position, nil)
+          WorldZone.moved(session, position)
+        end)
+
+      _ = Instance.info(zone)
+
+      # The return's own packets, in one form window: the form's cast (2 s) and the bar it shows.
+      packets = collect_packets_for(form_window())
+
+      # The crossing back took, in the session and in the zone's own unit, and the player stands at
+      # the walk's last step.
+      assert session.session_data.zone_id == @glade,
+             "the server kept area #{session.session_data.zone_id} at " <>
+               "#{inspect(List.last(back))} (world #{world}, wanted #{@glade})"
+
+      assert {:ok, %{zone_id: @glade}} = Instance.command_snapshot(zone, guid),
+             "the zone's unit is not in #{@glade} after the walk back " <>
+               "(world #{world}, position #{inspect(List.last(back))})"
+
+      position = Instance.player_position(zone, guid)
+
+      assert position == List.last(back),
+             "the player is at #{inspect(position)}, not #{inspect(List.last(back))} " <>
+               "(world #{world}, area #{@glade}, spell #{@vind_form})"
+
+      # The form comes back by itself, and once: over the whole return, the crossing and the steps
+      # inside after it, the packets hold exactly one ServerShowActionBar of bar 333 and one cast of
+      # the form's own spell, so walking further inside grants no second one.
+      assert Enum.count(packets, &show_bar?(&1, @bar_set)) == 1,
+             "the walk back was sent #{Enum.count(packets, &show_bar?(&1, @bar_set))} " <>
+               "ServerShowActionBar of bar #{@bar_set}, not one (world #{world}, areas " <>
+               "#{@beyond_glade} at z #{back_z} -> #{@glade} at z #{back_last_z}, " <>
+               "position #{inspect(position)}, spell #{@vind_form})"
+
+      assert Enum.count(packets, &spell_start?(&1, @vind_form)) == 1,
+             "the walk back started #{Enum.count(packets, &spell_start?(&1, @vind_form))} casts " <>
+               "of #{@vind_form}, not one (world #{world}, areas #{@beyond_glade} at z #{back_z} " <>
+               "-> #{@glade} at z #{back_last_z}, position #{inspect(position)})"
+
+      # The form is back on, and once: one aura, one bar shown, no second cast of it left under way.
+      assert eventually(fn -> @vind_form in auras(zone, guid) end, form_window()),
+             "the walk back into #{@glade} did not put #{@vind_form} back on " <>
+               "(world #{world}, area #{@glade}, position #{inspect(position)}, quest #{@quest})"
+
+      # (the spell's two rows, its Disguise and its ActionBarSet, land together from the one cast:
+      # the rows the player wears are all of the cast the packets showed, and there is one cast id)
+      assert [cast_id] =
+               for(
+                 {:server_spell_start, data} <- packets,
+                 spell_start?({:server_spell_start, data}, @vind_form),
+                 do: spell_cast_id(data)
+               )
+
+      assert form_grants(zone, guid) == [cast_id],
+             "the player wears #{@vind_form} from casts #{inspect(form_grants(zone, guid))}, " <>
+               "not the one the walk back announced, #{cast_id} (world #{world}, " <>
+               "area #{@glade}, position #{inspect(position)})"
+
+      assert Enum.count(bar_sets(zone, guid), &(&1 == @bar_set)) == 1,
+             "the player shows bar #{@bar_set} #{Enum.count(bar_sets(zone, guid), &(&1 == @bar_set))} " <>
+               "times, not one (world #{world}, area #{@glade}, spell #{@vind_form})"
+
+      assert bar_auras(zone, guid, @bar_set) == 1,
+             "#{bar_auras(zone, guid, @bar_set)} auras show bar #{@bar_set}, not one " <>
+               "(world #{world}, area #{@glade}, spell #{@vind_form})"
+
+      assert pending_casts(zone, guid, @vind_form) == 0,
+             "the player still has #{pending_casts(zone, guid, @vind_form)} casts of " <>
+               "#{@vind_form} under way after it landed (world #{world}, area #{@glade})"
+
+      # Nothing further was granted after that window either: a second barrier, then a drain.
+      later = flush_connection(zone, guid)
+
+      refute Enum.any?(later, &show_bar?(&1, @bar_set)),
+             "another ServerShowActionBar of bar #{@bar_set} followed the one grant " <>
+               "(world #{world}, area #{@glade}, spell #{@vind_form})"
+
+      # The same quest, the same accepted progress, in the live log and in the store.
+      assert %{state: 1, objectives: [1, 1, 1, 1, 0, 0]} = quest(id)
+      assert {:ok, %{log: log}} = Instance.command_snapshot(zone, guid)
+      assert %{state: 1, objectives: [1, 1, 1, 1, 0, 0]} = log.quests[@quest]
     end
 
     # The positions of the walk out of the glade: a metre apart at x 2774, each at the terrain's
@@ -543,6 +652,72 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
     end
 
     defp show_bar?(_packet, _set), do: false
+
+    # The Spell4 id a ServerSpellStart names: its cast id (32 bits), then the spell (18).
+    defp spell_start?({:server_spell_start, data}, spell4_id) do
+      {:ok, _cast_id, r} = PacketReader.read_uint32(PacketReader.new(data))
+      {:ok, id, _} = PacketReader.read_bits(r, 18)
+      id == spell4_id
+    end
+
+    defp spell_start?(_packet, _spell4_id), do: false
+
+    # The cast id a ServerSpellStart names (its first 32 bits).
+    defp spell_cast_id(data) do
+      {:ok, cast_id, _} = PacketReader.read_uint32(PacketReader.new(data))
+      cast_id
+    end
+
+    # Every packet the zone has sent to the player's connection so far, and none it sends after: a
+    # barrier message goes round `ScriptCase`'s fake connection behind the packets already cast to
+    # it (a call through the zone has had them all sent), and the loop ends at the barrier.
+    defp flush_connection(zone, guid) do
+      ref = make_ref()
+      send(player_info(zone, guid).connection, {:barrier, ref})
+      drain_sent(ref, [])
+    end
+
+    defp drain_sent(ref, acc) do
+      receive do
+        {:sent, opcode, data, verdict} ->
+          assert verdict == :ok, "#{opcode} rejected by the client: #{inspect(verdict)}"
+          drain_sent(ref, [{opcode, data} | acc])
+
+        {:connection_message, {:barrier, ^ref}} ->
+          Enum.reverse(acc)
+      after
+        form_window() ->
+          flunk("the connection never answered the barrier: #{inspect(Enum.reverse(acc))}")
+      end
+    end
+
+    # The casts the player's form rows come from, one per grant: the spell's rows (its Disguise
+    # and its ActionBarSet) are one cast, so a second grant would be a second id here.
+    defp form_grants(zone, guid) do
+      (player_info(zone, guid)[:auras] || %{})
+      |> Map.values()
+      |> Enum.filter(&(&1.spell4_id == @vind_form))
+      |> Enum.map(&Map.get(&1, :cast_id))
+      |> Enum.uniq()
+    end
+
+    # The auras that show bar `set`, counted one by one: a second grant would put a second.
+    defp bar_auras(zone, guid, set) do
+      (player_info(zone, guid)[:auras] || %{})
+      |> Map.values()
+      |> Enum.count(&match?(%{action_bar: %{set_id: ^set}}, &1))
+    end
+
+    # The casts of `spell4_id` the player still has under way, from the zone's own caster.
+    defp pending_casts(zone, guid, spell4_id) do
+      case player_info(zone, guid)[:caster] do
+        %{pending: pending} ->
+          Enum.count(pending, fn {_id, cast} -> get_in(cast, [:spell4, :id]) == spell4_id end)
+
+        _ ->
+          0
+      end
+    end
 
     defp player_info(zone, guid) do
       {world, instance} = zone
