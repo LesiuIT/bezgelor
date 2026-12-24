@@ -3607,9 +3607,10 @@ defmodule BezgelorWorld.Zone.Instance do
     state = ActivityHooks.entered(state, entity.guid, &script_effect/2)
     # Quest foes the player's log already needs turned (Quest.Foes).
     state = QuestFoes.sync(state, entity.guid)
-    # The quest form the log already calls for (Quest.StepForms): put on again on entry.
-    state =
-      step_forms(state, entity.guid, nil, get_in(state.player_info, [entity.guid, :quests]))
+
+    # The quest form the log calls for at the place the player entered (Quest.StepForms): put on again
+    # on entry, and only where the quest's own step before it is done.
+    state = step_forms(state, entity.guid)
 
     # Standings the client holds as overrides (Progress.ReputationOverrides), at every entry.
     for packet <-
@@ -11732,7 +11733,7 @@ defmodule BezgelorWorld.Zone.Instance do
       state = objective_teleports(state, guid, old_quests, info[:quests])
       state = PathHooks.quests_changed(state, guid, old_quests, info[:quests], &script_effect/2)
       state = QuestFoes.quests_changed(state, guid, old_quests, info[:quests])
-      state = step_forms(state, guid, old_quests, info[:quests])
+      state = step_forms(state, guid)
       state = refresh_hidden(state, guid)
 
       state =
@@ -11866,27 +11867,93 @@ defmodule BezgelorWorld.Zone.Instance do
   end
 
   # A quest step done in a form (Quest.StepForms: Sylvan Test of Spirit's Spirit Vind, 36424, after the
-  # talk with Yaenna): the player casts the form on itself when the log comes to call for it, as a
-  # script's `{:player_cast, ...}` does, and it is taken off when the log no longer does.
-  defp step_forms(state, guid, old_quests, new_quests) do
-    {add, remove} = BezgelorWorld.Quest.StepForms.changes(old_quests, new_quests)
+  # talk with Yaenna): the player casts the form on itself while the log calls for it here, as a script's
+  # `{:player_cast, ...}` does, and it is taken off when the log no longer does or the player is no longer
+  # where the quest's step before it is done. What is eligible is compared with what the player actually
+  # holds (the auras it wears and the casts still under way), so a form that did not land is put on at the
+  # next change and one already on is not cast again. Runs at entry and after every quest change and zone
+  # change, including one that leaves the log alone.
+  defp step_forms(state, guid) do
+    with %{} = info <- Map.get(state.player_info, guid),
+         %Entity{position: position} <- Map.get(state.entities, guid) do
+      held = MapSet.intersection(held_forms(info), form_spells())
 
+      # (the many players with no form: nothing to look up, no map read)
+      if MapSet.size(held) == 0 and
+           MapSet.size(BezgelorWorld.Quest.StepForms.wanted(info[:quests])) == 0 do
+        state
+      else
+        wanted =
+          BezgelorWorld.Quest.StepForms.wanted(info[:quests], step_form_place(state, position))
+
+        sync_step_forms(state, guid, held, wanted)
+      end
+    else
+      _ -> state
+    end
+  end
+
+  defp sync_step_forms(state, guid, held, wanted) do
     state =
-      Enum.reduce(remove, state, fn spell4_id, state ->
-        change_player_auras(
-          state,
+      Enum.reduce(MapSet.difference(held, wanted), state, fn spell4_id, state ->
+        # (a cast of the form that has not landed yet stops too: it would land after the player left)
+        state
+        |> aura_action(guid, {:stop_casts, guid, {:spell4, spell4_id}, nil})
+        |> change_player_auras(
           guid,
           &PlayerAuras.remove(&1, guid, {:spell4, spell4_id}, :removed)
         )
       end)
 
-    Enum.reduce(add, state, fn spell4_id, state ->
+    Enum.reduce(MapSet.difference(wanted, held), state, fn spell4_id, state ->
       script_effect(
         state,
         {:player_cast, guid, %{spell4_id: spell4_id, target_id: guid, user_initiated: false}}
       )
     end)
   end
+
+  # The spells of the quest forms (Quest.StepForms.rules/0), already built from the client tables.
+  defp form_spells do
+    for %{spell4_id: spell} <- BezgelorWorld.Quest.StepForms.rules(),
+        into: MapSet.new(),
+        do: spell
+  end
+
+  # The Spell4 ids of the auras the player wears and of the casts it has under way.
+  defp held_forms(info) do
+    worn = for {_key, aura} <- Map.get(info, :auras) || %{}, do: aura.spell4_id
+
+    casting =
+      case Map.get(info, :caster) do
+        %Caster{pending: pending} -> for {_id, cast} <- pending, do: cast.spell4.id
+        _ -> []
+      end
+
+    MapSet.new(worn ++ casting)
+  end
+
+  # Where a player is, for a quest's form (Quest.StepForms.place/0): the world this zone is, the position
+  # the zone has for the player, the area the client's map file gives at that position (nil where the map
+  # has none), and whether this zone is the world's own open map rather than a residence's or another
+  # instance's (a form is for the open world).
+  defp step_form_place(state, position) do
+    %{
+      world_id: state.zone_id,
+      position: position,
+      area:
+        case BezgelorData.ZoneMap.zone_at(state.zone_id, position) do
+          {:ok, area} -> area
+          _ -> nil
+        end,
+      open: open_world?(state)
+    }
+  end
+
+  # A zone's own map for a world, not an instance of one (a dungeon, an expedition, a residence):
+  # `zone_data.instance` is set for those (Zone.HousingHooks.residence_id/1, Zone.GroupHooks).
+  defp open_world?(state),
+    do: get_in(state, [:zone_data, :instance]) == nil and Map.get(state, :housing) == nil
 
   # A player leaving the zone: the bars their auras show go (a suit's aura is not persistent, so it is
   # not carried from a zone, and its bar stands in the action bar's place), their ride's (the rocket bike's, the blimp's: the ride stays behind, and its
@@ -11975,6 +12042,9 @@ defmodule BezgelorWorld.Zone.Instance do
         unit: player_unit(entity, info)
       })
     end)
+    # (the log may not have changed: a form's own place is where the player stands, which the new area
+    # has just moved)
+    |> step_forms(guid)
     |> live_event_auras(guid)
     |> zone_auras(guid)
   end
