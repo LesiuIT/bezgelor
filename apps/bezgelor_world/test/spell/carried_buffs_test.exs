@@ -146,7 +146,7 @@ defmodule BezgelorWorld.Spell.CarriedBuffsTest do
     {new, spell_state}
   end
 
-  test "of/3: the timed buffs of persistent spells, once per cast, with their rows' ends" do
+  test "of/2: the timed buffs of persistent spells, once per cast, with their rows' ends" do
     base = %{
       spell4_id: @station,
       effect_id: 1,
@@ -170,8 +170,6 @@ defmodule BezgelorWorld.Spell.CarriedBuffsTest do
 
     assert [%{spell4_id: @station, stacks: 3, rows: %{1 => 60_000, 2 => 90_000}} = carried] =
              CarriedBuffs.of(auras, 100)
-
-    assert CarriedBuffs.of(auras, 100, [@station]) == []
 
     # Of what lasts until removed only what a player wears goes along.
     worn = %{0 => %{base | spell4_id: @toy, expires_at: nil}}
@@ -382,6 +380,26 @@ defmodule BezgelorWorld.Spell.CarriedBuffsTest do
     refute capture_log(&CarriedBuffs.check_data/0) =~ "Extract the client's tables again"
     :ets.delete(@table, @flask)
     assert capture_log(&CarriedBuffs.check_data/0) =~ "Extract the client's tables again"
+  end
+
+  test "written down in the game are the long ones, not a class ability's" do
+    aura = %{
+      spell4_id: @flask,
+      effect_id: 1,
+      cast_key: {5, 9},
+      expires_at: 400_000,
+      duration: 300_000,
+      stacks: 1
+    }
+
+    assert CarriedBuffs.lasting?(aura)
+    refute CarriedBuffs.lasting?(%{aura | spell4_id: @mirage, duration: 30_000})
+    refute CarriedBuffs.lasting?(%{aura | spell4_id: 1})
+    assert CarriedBuffs.lasting?(%{aura | spell4_id: @toy, duration: 0, expires_at: nil})
+    refute CarriedBuffs.lasting?(%{aura | duration: 0, expires_at: nil})
+    auras = %{1 => aura, 2 => %{aura | spell4_id: @mirage, duration: 30_000, cast_key: {5, 10}}}
+    assert [%{spell4_id: @flask}] = CarriedBuffs.lasting(auras, 0)
+    assert [_, _] = CarriedBuffs.of(auras, 0)
   end
 
   test "rows/2: a carried cast's own rows without delay and conditions, any other cast's as they are" do

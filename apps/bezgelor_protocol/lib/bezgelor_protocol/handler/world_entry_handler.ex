@@ -29,6 +29,7 @@ defmodule BezgelorProtocol.Handler.WorldEntryHandler do
   @behaviour BezgelorProtocol.Handler
   @compile {:no_warn_undefined,
             [
+              BezgelorWorld.Spell.CarriedBuffs,
               BezgelorWorld.Zone.PlayerQuests,
               BezgelorWorld.Quest.QuestLog,
               BezgelorWorld.Quest.Abilities,
@@ -215,7 +216,7 @@ defmodule BezgelorProtocol.Handler.WorldEntryHandler do
     map_entry_ref = session[:map_entry_ref]
 
     {state, spec_packets} =
-      case enter_zone(zone_key, entity, character, carried_spell_state(session), map_entry_ref) do
+      case enter_zone(zone_key, entity, character, carried_spell_state(session, character), map_entry_ref) do
         :ok ->
           {put_in(state.session_data[:entered_map_entry_ref], map_entry_ref),
            transfer_spec_packets(session[:pending_teleport], Map.get(character, :active_spec))}
@@ -306,8 +307,11 @@ defmodule BezgelorProtocol.Handler.WorldEntryHandler do
   end
 
   # Keep deadlines through loading and the destination's zone-entry call.
-  defp carried_spell_state(session) do
-    pending = session[:pending_teleport] || %{}
+  # A login brings the persistent buffs of the last logout.
+  defp carried_spell_state(session, character) do
+    pending =
+      session[:pending_teleport] ||
+        %{carried_buffs: BezgelorWorld.Spell.CarriedBuffs.stored(character.id, System.monotonic_time(:millisecond))}
 
     %{
       cooldowns: session[:carried_cooldowns] || %{},

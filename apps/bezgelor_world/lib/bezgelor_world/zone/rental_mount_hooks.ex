@@ -9,9 +9,9 @@ defmodule BezgelorWorld.Zone.RentalMountHooks do
   36100, "has an active spell of Spell4Group 576". Group 576 (Spell4GroupList 1378) holds
   only the five licence spells in `@spells`.
 
-  Player auras live in the zone's player info and are not saved, so the buff was gone
-  after a logout or a world change and the mount answered "Prerequisites not met". This
-  module keeps the buff's licence spell and end time on the character
+  Player auras live in the zone's player info, so the buff was gone after a logout or a
+  world change and the mount answered "Prerequisites not met". (The other persistent buffs
+  have `BezgelorWorld.Spell.CarriedBuffs`, which leaves these spells out.) This module keeps the buff's licence spell and end time on the character
   (`BezgelorDb.CharacterServices.set_rental_mount/3`) when the buff lands, and when the
   player enters a zone with time left it casts the licence's buff-only spell again,
   limited to the time left (`:aura_duration_ms`, `Spell.Caster`), so the client gets the

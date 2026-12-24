@@ -207,10 +207,12 @@ defmodule BezgelorWorld.E2E.RentalMountSessionTest do
     client = summon(TestClient.clear(client), 2)
     {client, _} = TestClient.expect(client, :server_vehicle_passenger_add, 15_000)
     assert mounted?(p.character.id)
+    zone = GenServer.whereis(BezgelorWorld.Zone.Instance.via_tuple(51, 1))
     TestClient.close(client)
 
-    # Log out, log back in.
+    # Log out, log back in. (A zone that crashes on the way out would come back empty, too.)
     Process.sleep(1_500)
+    assert GenServer.whereis(BezgelorWorld.Zone.Instance.via_tuple(51, 1)) == zone
     client = enter(ctx.port, p)
 
     # The buff is back for the time it had left (not a fresh two hours).
