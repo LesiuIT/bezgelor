@@ -15,8 +15,11 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
   """
   use BezgelorWorld.ScriptCase, async: false
 
+  alias BezgelorData.{Terrain, ZoneMap}
   alias BezgelorProtocol.PacketReader
+  alias BezgelorProtocol.WorldZone
   alias BezgelorWorld.Quest.{Abilities, MemoryStore, QuestLog, StepForms, ZoneAbilities}
+  alias BezgelorWorld.Zone.CreatureRest
 
   @quest 7023
   @dig 38_040
@@ -266,6 +269,18 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
     # Bar 333 is the ActionBarShortcutSet 36424's ActionBarSet aura shows (Sense, Dig, Jump Hover),
     # in the FloatingSpellBar slot the spell's effect word 0 names.
     @bar_set 333
+    # The glade's edge east of Yaenna: the map gives area 300 (the glade) at x 2774, z -2683 and
+    # area 1828 at z -2684, the terrain level at both (-908.375 m), so the step between them is
+    # walkable by the zone's own rule (`Zone.CreatureRest.walkable/3`: at most 0.85 m a metre).
+    # The same pair of areas at x 2750 is 300 then 1828 too, but the ground rises 1.31 m in that
+    # metre (-906.8125 to -905.5): not a step. 1828 (parents 1957, 1675, 248) is outside the glade
+    # (300, parents 1738, 1580, 248) and every zone inside it (1806's parent is 300), in Celestion
+    # (248) still.
+    @beyond_glade 1828
+    @celestion 248
+    # The walk out of the glade: x 2774, a metre a step from the glade side of its edge to 1828.
+    @walk_x 2774.0
+    @walk_zs [-2681.0, -2682.0, -2683.0, -2684.0, -2685.0, -2686.0]
 
     setup do
       id = 74_000 + System.unique_integer([:positive])
@@ -346,8 +361,151 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
                "(world #{elem(zone, 0)}, step entry, quest #{@quest})"
     end
 
-    # The Exile enters at Yaenna, its client reporting WorldZone `world_zone_id`; `Instance.info/1`
-    # then answers after the entry call has been handled, the barrier this file's casts use.
+    # The same saved log on the glade side, then a walk out of the glade within world 51: the form
+    # must go by itself, as an abandon's does, and the bar with it. Nothing is injected: the player
+    # walks over ground the terrain has, and the server works the area out from its map, enters the
+    # new area and processes the log (the connection's own path, `WorldZone.moved/2` ->
+    # `Zone.Instance.zone_entered/3`).
+    @tag :terrain
+    @tag :zone_map
+    test "the form goes when the player walks out of the glade, still in world 51", %{
+      id: id,
+      zone: zone
+    } do
+      {world, _instance} = zone
+
+      # Quest 7023 is given in Celestion's Sylvan Glade, in world 51: the walk stays in it.
+      assert world == 51, "the zone is not world 51: #{world}"
+
+      # The walk, on the glade side and across its edge: the map's area at each point and the
+      # terrain's height there (the height a client on the ground reports), checked before they are
+      # used. The walk is walkable by the zone's own rule (`Zone.CreatureRest.walkable/3`: no step
+      # rises more than 0.85 m a metre, and no more than 3 m overall).
+      points = walk_points(world)
+      start = hd(points)
+      destination = List.last(points)
+      {x, _, start_z} = start
+      {^x, _, destination_z} = destination
+
+      assert for({_, _, z} <- points, do: z) == @walk_zs
+
+      assert Enum.map(points, fn point -> ZoneMap.zone_at(world, point) end) ==
+               List.duplicate({:ok, @glade}, 3) ++ List.duplicate({:ok, @beyond_glade}, 3)
+
+      assert CreatureRest.walkable(start, {x, destination_z}, &Terrain.height_at(world, &1, &2)),
+             "the walk from #{inspect(start)} to {#{x}, #{destination_z}} is not walkable " <>
+               "(world #{world}, heights #{inspect(for({_, _, z} <- points, do: Terrain.height_at(world, x, z)))})"
+
+      # A new session in the quest's own world, on the glade side of that walk: the entry reads the
+      # saved log, and the form lands there. The player has not been outside the glade before.
+      guid = enter_at_yaenna(zone, id, start, @glade)
+
+      assert eventually(fn -> @vind_form in auras(zone, guid) end, form_window()),
+             "the player did not get #{@vind_form} on the glade side to begin with " <>
+               "(world #{world}, area #{@glade}, position #{inspect(start)}, quest #{@quest})"
+
+      assert @bar_set in bar_sets(zone, guid),
+             "the player on the glade side holds no bar #{@bar_set} to lose " <>
+               "(world #{world}, area #{@glade}, spell #{@vind_form})"
+
+      # The quest and its progress before the move; the test shows them unchanged after it.
+      assert %{state: 1, objectives: [1, 1, 1, 1, 0, 0]} = quest(id)
+
+      # The player walks: the zone takes each position (`Instance.player_moved/4`, what a client's
+      # accepted SetPosition does) and the connection works out the area at it (`WorldZone.moved/2`,
+      # on the session's shape as the zone tests' walking ones build it), which enters the area in
+      # the zone. The area the session names is the map's, worked out there; nothing here passes an
+      # area to it. `Instance.info/1` then answers after the casts, the barrier this file uses.
+      session =
+        Enum.reduce(points, session(zone, guid, start, @glade), fn position, session ->
+          Instance.player_moved(zone, guid, position, nil)
+          WorldZone.moved(session, position)
+        end)
+
+      _ = Instance.info(zone)
+
+      # The server's area change: the session moved, and the zone's own unit is in the new area.
+      assert session.session_data.zone_id == @beyond_glade,
+             "the server kept area #{session.session_data.zone_id} at " <>
+               "#{inspect(destination)} (world #{world}, wanted #{@beyond_glade})"
+
+      assert {:ok, %{zone_id: @beyond_glade}} = Instance.command_snapshot(zone, guid),
+             "the zone's unit is not in #{@beyond_glade} after the move " <>
+               "(world #{world}, position #{inspect(destination)})"
+
+      # The move itself took: the zone has the player at the last position the walk sent.
+      position = Instance.player_position(zone, guid)
+
+      assert position == destination,
+             "the player did not move: it is at #{inspect(position)}, wanted #{inspect(destination)} " <>
+               "(world #{world}, area #{@beyond_glade}, spell #{@vind_form})"
+
+      # The destination is outside the glade and every zone inside it, and still in Celestion.
+      assert @glade not in [@beyond_glade | WorldZone.ancestors(@beyond_glade)],
+             "#{@beyond_glade} is the glade or inside it (world #{world})"
+
+      assert @celestion in [@beyond_glade | WorldZone.ancestors(@beyond_glade)],
+             "#{@beyond_glade} is not in Celestion (world #{world})"
+
+      # The same quest, the same progress, still Accepted, in the live log and in the store.
+      assert %{state: 1, objectives: [1, 1, 1, 1, 0, 0]} = quest(id)
+      assert {:ok, %{log: log}} = Instance.command_snapshot(zone, guid)
+      assert %{state: 1, objectives: [1, 1, 1, 1, 0, 0]} = log.quests[@quest]
+
+      # The form goes by itself once the area change has been processed: nothing is removed by
+      # hand. A bounded wait, so an absence read too early is not taken for it. (The player was in
+      # the glade, a child of 1580 (Celestion) where the quest is given; the walk left it for 1828,
+      # another part of Celestion, still world 51.)
+      assert eventually(fn -> @vind_form not in auras(zone, guid) end, form_window()),
+             "the player still has #{@vind_form} after walking out of the glade into " <>
+               "#{@beyond_glade} (world #{world}, areas #{@glade} at z #{start_z} -> " <>
+               "#{@beyond_glade} at z #{destination_z}, position #{inspect(position)}, " <>
+               "spell #{@vind_form})"
+
+      refute @bar_set in bar_sets(zone, guid),
+             "the player still holds bar #{@bar_set} after walking out of the glade into " <>
+               "#{@beyond_glade} (world #{world}, areas #{@glade} at z #{start_z} -> " <>
+               "#{@beyond_glade} at z #{destination_z}, position #{inspect(position)}, " <>
+               "spell #{@vind_form})"
+    end
+
+    # The positions of the walk out of the glade: a metre apart at x 2774, each at the terrain's
+    # height there (a client on the ground). The first three are the glade (300), the last three
+    # 1828 (see the constants above).
+    defp walk_points(world) do
+      for z <- @walk_zs do
+        case Terrain.height_at(world, @walk_x, z) do
+          y when is_number(y) ->
+            {@walk_x, y, z}
+
+          nil ->
+            flunk("no terrain height at {#{@walk_x}, #{z}} in world #{world}")
+        end
+      end
+    end
+
+    # A connection's session as `WorldZone.moved/2` reads it (the fields the area change needs:
+    # the world, the instance, the player's unit and position, and the area it has).
+    defp session(zone, guid, position, world_zone_id) do
+      {world, instance} = zone
+
+      %{
+        session_data: %{
+          world_id: world,
+          instance_id: instance,
+          entity_guid: guid,
+          entity: %{position: position},
+          zone_id: world_zone_id,
+          zone_reported: false,
+          character_name: "Scripted"
+        }
+      }
+    end
+
+    # The Exile enters at `position`, its client reporting WorldZone `world_zone_id`;
+    # `Instance.info/1` then answers after the entry call has been handled, the barrier this file's
+    # casts use. (Named for Yaenna, where the saved-log entries are; the walk out of the glade
+    # enters at its own start.)
     defp enter_at_yaenna(zone, id, position, world_zone_id) do
       guid =
         enter(zone, connection(),
