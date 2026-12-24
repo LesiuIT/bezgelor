@@ -539,6 +539,12 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
              "the walk back into #{@glade} did not put #{@vind_form} back on " <>
                "(world #{world}, area #{@glade}, position #{inspect(position)}, quest #{@quest})"
 
+      # Its two rows (Disguise 0x1F and ActionBarSet 0x17) are the form: one of each, and one bar.
+      assert form_row_types(zone, guid) == [0x17, 0x1F],
+             "the player wears #{@vind_form} as the row types " <>
+               "#{inspect(form_row_types(zone, guid))}, not its one Disguise and one ActionBarSet " <>
+               "(world #{world}, area #{@glade}, position #{inspect(position)})"
+
       # (the spell's two rows, its Disguise and its ActionBarSet, land together from the one cast:
       # the rows the player wears are all of the cast the packets showed, and there is one cast id)
       assert [cast_id] =
@@ -699,6 +705,15 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
         form_window() ->
           flunk("the connection never answered the barrier: #{inspect(Enum.reverse(acc))}")
       end
+    end
+
+    # The effect types of the form's rows on the player, sorted: its Disguise and its ActionBarSet.
+    defp form_row_types(zone, guid) do
+      (player_info(zone, guid)[:auras] || %{})
+      |> Map.values()
+      |> Enum.filter(&(&1.spell4_id == @vind_form))
+      |> Enum.map(&Map.get(&1, :type))
+      |> Enum.sort()
     end
 
     # The casts the player's form rows come from, one per grant: the spell's rows (its Disguise
