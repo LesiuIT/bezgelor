@@ -572,6 +572,16 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
              "another ServerShowActionBar of bar #{@bar_set} followed the one grant " <>
                "(world #{world}, area #{@glade}, spell #{@vind_form})"
 
+      refute Enum.any?(later, &spell_start?(&1, @vind_form)),
+             "another cast of #{@vind_form} followed the one grant " <>
+               "(world #{world}, area #{@glade}, spell #{@vind_form})"
+
+      # (a later grant that replaced the aura rather than adding one would show here)
+      assert form_grants(zone, guid) == [cast_id],
+             "the player now wears #{@vind_form} from casts #{inspect(form_grants(zone, guid))}, " <>
+               "not still the one the walk back announced, #{cast_id} " <>
+               "(world #{world}, area #{@glade})"
+
       # The same quest, the same accepted progress, in the live log and in the store.
       assert %{state: 1, objectives: [1, 1, 1, 1, 0, 0]} = quest(id)
       assert {:ok, %{log: log}} = Instance.command_snapshot(zone, guid)
