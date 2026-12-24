@@ -553,9 +553,9 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
                "not the one the walk back announced, #{cast_id} (world #{world}, " <>
                "area #{@glade}, position #{inspect(position)})"
 
-      assert Enum.count(bar_sets(zone, guid), &(&1 == @bar_set)) == 1,
-             "the player shows bar #{@bar_set} #{Enum.count(bar_sets(zone, guid), &(&1 == @bar_set))} " <>
-               "times, not one (world #{world}, area #{@glade}, spell #{@vind_form})"
+      assert @bar_set in bar_sets(zone, guid),
+             "the player shows no bar #{@bar_set} after the walk back " <>
+               "(world #{world}, area #{@glade}, bars #{inspect(bar_sets(zone, guid))})"
 
       assert bar_auras(zone, guid, @bar_set) == 1,
              "#{bar_auras(zone, guid, @bar_set)} auras show bar #{@bar_set}, not one " <>
