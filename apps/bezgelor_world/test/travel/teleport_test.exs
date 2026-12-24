@@ -25,6 +25,7 @@ defmodule BezgelorWorld.Travel.TeleportTest do
   @flask 52_848
   # "To the Pain - Cooldown", a persistent buff of 2 minutes.
   @short 41_138
+  @licence 77_503
   @protogames_academy 3173
   # Palaver Point (Map\MordechaiReturns): no creature spawns, no zone map.
   @palaver_point 3519
@@ -878,6 +879,16 @@ defmodule BezgelorWorld.Travel.TeleportTest do
     assert [%{spell4_id: @flask}] = CharacterBuffs.get(character.id)
     {:noreply, _} = Instance.handle_info(message, zone)
     assert CharacterBuffs.get(character.id) == []
+  end
+
+  test "a mount licence outlasts a death", %{character: character, state: state} do
+    {_state, guid, _ends} = with_flask(state, character)
+    put_on(guid, @licence)
+    put_on(guid, @short)
+    assert {:ok, :killed} = Instance.death_admin({@world_a, 1}, guid, :kill)
+    assert has_aura?({@world_a, 1}, guid, @licence)
+    refute has_aura?({@world_a, 1}, guid, @short)
+    assert @licence in Enum.map(CharacterBuffs.get(character.id), & &1.spell4_id)
   end
 
   defp put_on(guid, spell) do

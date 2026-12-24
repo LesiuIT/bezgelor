@@ -34,6 +34,36 @@ defmodule BezgelorDb.CharacterBuffsTest do
     assert [%{spell4_id: 88_394}] = CharacterBuffs.get(other.id)
   end
 
+  test "a mount licence with time left is taken over from its two columns, one that ran out is not" do
+    # (loaded already when this run has just migrated the database)
+    migration = Module.concat(BezgelorDb.Repo.Migrations, "MoveRentalMountsToCharacterBuffs")
+
+    [file] =
+      Path.wildcard(
+        Application.app_dir(:bezgelor_db, "priv/repo/migrations/20261224081000_*.exs")
+      )
+
+    Code.ensure_loaded?(migration) || Code.require_file(file)
+    {_account, rider} = account_with_character()
+    {_account, late} = account_with_character()
+
+    for {character, seconds} <- [{rider, 3_600}, {late, -5}] do
+      Repo.query!(
+        "UPDATE characters SET rental_mount_spell = 77503, rental_mount_until = timezone('utc', now()) + $2 * interval '1 second' WHERE id = $1",
+        [character.id, seconds]
+      )
+    end
+
+    Repo.query!(migration.take_over())
+
+    assert [%{spell4_id: 77_503, stacks: 1, rows: %{202_577 => left}, away_ms: away}] =
+             CharacterBuffs.get(rider.id)
+
+    assert_in_delta left, 3_600_000, 2_000
+    assert away < 5_000
+    assert CharacterBuffs.get(late.id) == []
+  end
+
   test "they go with the character" do
     {_account, character} = account_with_character()
     CharacterBuffs.put(character.id, [@flask])

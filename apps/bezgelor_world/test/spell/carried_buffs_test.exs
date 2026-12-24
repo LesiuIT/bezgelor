@@ -287,19 +287,16 @@ defmodule BezgelorWorld.Spell.CarriedBuffsTest do
     assert [2, 2] = for(%{spell4_id: @stacking} = aura <- auras(to, new), do: aura.stacks)
   end
 
-  test "a mount licence's buff is left to what puts it back", %{id: id} do
-    from = start_zone([])
+  test "a mount licence's buff goes along with data that lacks its bit, and unlocks nothing again",
+       %{id: id} do
+    :ets.delete(@table, @licence)
+    {from, to} = {start_zone([]), start_zone([])}
     guid = arrive(from, id)
-    buffed(from, guid, @flask)
-
-    change_auras(
-      from,
-      guid,
-      &if(&1.spell4_id == @flask, do: %{&1 | spell4_id: @licence}, else: &1)
-    )
-
-    assert {:ok, _, %{carried_buffs: []}, _} =
-             Instance.transfer_out(from, guid, :with_spec, false)
+    buffed(from, guid, @licence)
+    {new, %{carried_buffs: [%{spell4_id: @licence, rows: rows}]}} = travel(from, to, id, guid)
+    # (its Fluff row, not the UnlockMount)
+    assert Map.keys(rows) == [202_577]
+    assert eventually(fn -> aura(to, new, @licence) end, 3_000)
   end
 
   test "a buff won in the client's minigame goes on without another", %{id: id} do

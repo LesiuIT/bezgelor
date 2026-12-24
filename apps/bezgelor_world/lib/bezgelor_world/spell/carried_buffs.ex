@@ -60,7 +60,8 @@ defmodule BezgelorWorld.Spell.CarriedBuffs do
   # Lasting until removed, put on by the player: "MTX Store - [Toy] - ... - Body Aura", "Essence of the Spinebreaker -
   # Marauder Illusion" (a vanity reward of Levian Bay).
   @worn Enum.to_list(88_394..88_403) ++ [79_552]
-  # The Provisionary mount licences have a way of their own (`BezgelorWorld.Zone.RentalMountHooks`).
+  # The Provisionary mount licences (Spell4Group 576): summoning the rented mount asks for their buff (Prerequisite
+  # 36098). They have the persistent bit; named here so that they go along with data extracted before it was kept, too.
   @licences [77_357, 77_501, 77_503, 77_505, 80_223]
   # Less than this left: not worth putting on.
   @min_remaining_ms 1_000
@@ -76,7 +77,7 @@ defmodule BezgelorWorld.Spell.CarriedBuffs do
 
   @doc "Does a buff of the spell go through a change of world?"
   @spec persistent?(pos_integer()) :: boolean()
-  def persistent?(spell4_id), do: spell4_id not in @licences and flag?(spell4_id, @persistent)
+  def persistent?(spell4_id), do: spell4_id in @licences or flag?(spell4_id, @persistent)
 
   defp flag?(spell4_id, flag),
     do: ((Store.get_spell4_casting(spell4_id)[:propertyFlags] || 0) &&& flag) != 0
@@ -144,6 +145,10 @@ defmodule BezgelorWorld.Spell.CarriedBuffs do
         carried,
         &Enum.any?(&1.rows, fn {_row, ends} -> ends == nil or ends - now >= @lasting_ms end)
       )
+
+  @doc "Is the spell a Provisionary mount licence's? Its buff outlasts a death as well (`Spell.Auras.ends_on_death?/1`)."
+  @spec licence?(pos_integer() | nil) :: boolean()
+  def licence?(spell4_id), do: spell4_id in @licences
 
   @doc "Of `auras` what is written down while the player is in the game, as `of/2`."
   @spec lasting(map(), integer()) :: [t()]

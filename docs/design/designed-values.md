@@ -1903,7 +1903,7 @@ Within each area the most gameplay-relevant entries come first.
   auras that have one; failing removes the aura. Where:
   `zone/player_auras.ex` `check_persistence/3`. Status: designed.
 - **Death removes a player's timed auras and its pets**; until-removed auras
-  (stances) and reward bonuses stay ("Auras at death"). Where: `zone/instance.ex` `player_died/2`. Status:
+  (stances), reward bonuses and mount licences stay ("Auras at death"). Where: `zone/instance.ex` `player_died/2`. Status:
   designed.
 - **The timed buffs and debuffs of persistent spells go with a player through a change of world and over a logout, for
   the time they have left** (2026-12-24, GitHub #3151). This rule carries nothing of a spell that is not persistent. A
@@ -1937,8 +1937,7 @@ Within each area the most gameplay-relevant entries come first.
   Persistent Spell" differ in it: 1 is without, 2 has it, and the tooltip of 2 is "Short term buff with long
   cooldown". Against this reading: the two 24-hour spells "Daily is Done" (73200, 73261) are without the bit. By this
   rule the guild flasks (52848 and its like) and nearly all Settler depot buffs stand still; the Warhorn's buffs and
-  four of the five persistent statues' run on. A mount licence's buff has a rule of its own
-  ("A Provisionary licence's buff"). Not found: a text that names a buff whose time runs on. Where:
+  four of the five persistent statues' run on. Not found: a text that names a buff whose time runs on. Where:
   `spell/carried_buffs.ex` `real_time?/1`. Status: reference (the 38), derived (the bit, and by it the rest).
 - **The persistent buffs of a house's statues, Warhorn and Corrupted Laboratory end at the entry of a dungeon, an
   adventure or a raid.** Basis: "Housing buffs are now removed when entering dungeons, adventures, and raids" (patch
@@ -12344,14 +12343,12 @@ stated.
   `Spell.Caster.telegraphs/3`. Status: client (the grouping); the reticle's place at the aimed point:
   `reference` (the client's code at the addresses above); that the server hits in that circle: derived;
   where a row the client does not place hits: designed.
-- **A Provisionary licence's buff survives logout and world changes, for the time it
-  had left.** Summoning a rental mount needs the licence's buff (Prerequisite 36100,
-  "has Spell4Group 576"; the licence's text says it lasts two hours). It has a way of its
-  own, older than the one of the persistent buffs. We keep the licence spell and the buff's end time on the
-  character (`characters.rental_mount_spell`, `rental_mount_until`) and, on each zone
-  entry with time left, cast the buff-only spell (77501, 77505; the Cold-Weather
-  licence 80223 itself) limited to that time. The time runs out while offline (wall
-  clock). Where: `zone/rental_mount_hooks.ex`. Status: designed.
+- **A Provisionary licence's buff is a persistent buff like any other: it goes through a change of world and a logout,
+  and its time stands still while the player is logged out** (2026-12-24; before, its time ran on: designed).
+  Summoning a rental mount needs it (Prerequisite 36100, "has Spell4Group 576"; the licence permits the mount "for a
+  period of 2 hours", the cold-weather one 1 hour). Its five spells (77357, 77501, 77503, 77505, 80223) have
+  propertyFlags 0x08000000 and not 0x10000000; no text says what a logout does to it. A death does not end it: before,
+  it was back at the next zone entry (designed). Where: `spell/carried_buffs.ex`. Status: derived.
 - **The mount key is a toggle.** A ClientCastSpell with ButtonPressed clear is a
   press, not a release: the client sends 0x009A only from its cast function
   (0x14039a040), and sets the bit there only when the cvar
@@ -22704,7 +22701,8 @@ Eldan Teleporters (`docs/research/2026-10-14-exo-lab-teleporters.md`). Where:
 - **Auras at death** (2026-12-12, GitHub #1828). A player's death ends their timed auras (lasting-until-removed
   auras and stance passives stay), except a reward bonus: an aura carrying a RewardPropertyModifier
   (`reward_bonus`, Spell4Effects 50), such as the Flask of Experience (Item2 31443, Spell4 52848, +0.1 experience for
-  4 hours), a Settler's Experience Station or a store boost (`Spell.Auras.ends_on_death?/1`). Report 2421: a used
+  4 hours), a Settler's Experience Station or a store boost and except a mount licence's
+  buff (`Spell.Auras.ends_on_death?/1`). Report 2421: a used
   flask was gone after the player died. No client table or function settles what retail did; Spell4 propertyFlags
   0x8000000 is set on the flasks, the housing and settler buffs and the store boosts, but also on class abilities, so
   it is not read as "survives death". Status: designed.
