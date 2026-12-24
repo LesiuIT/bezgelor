@@ -29,7 +29,6 @@ defmodule BezgelorProtocol.Handler.WorldEntryHandler do
   @behaviour BezgelorProtocol.Handler
   @compile {:no_warn_undefined,
             [
-              BezgelorWorld.Spell.CarriedBuffs,
               BezgelorWorld.Zone.PlayerQuests,
               BezgelorWorld.Quest.QuestLog,
               BezgelorWorld.Quest.Abilities,
@@ -307,11 +306,9 @@ defmodule BezgelorProtocol.Handler.WorldEntryHandler do
   end
 
   # Keep deadlines through loading and the destination's zone-entry call.
-  # A login brings the persistent buffs of the last logout.
+  # A login brings the persistent buffs of the last logout, as they were written down (`:stored_buffs`).
   defp carried_spell_state(session, character) do
-    pending =
-      session[:pending_teleport] ||
-        %{carried_buffs: BezgelorWorld.Spell.CarriedBuffs.stored(character.id, System.monotonic_time(:millisecond))}
+    pending = session[:pending_teleport] || %{stored_buffs: stored_buffs(character.id)}
 
     %{
       cooldowns: session[:carried_cooldowns] || %{},
@@ -319,8 +316,17 @@ defmodule BezgelorProtocol.Handler.WorldEntryHandler do
       shared_cooldown_resets: Map.get(pending, :shared_cooldown_resets, %{}),
       cooldown_auras: Map.get(pending, :cooldown_auras, %{}),
       carried_buffs: Map.get(pending, :carried_buffs, []),
+      stored_buffs: Map.get(pending, :stored_buffs, []),
       charges: Map.get(pending, :charges, %{})
     }
+  end
+
+  defp stored_buffs(character_id) do
+    BezgelorDb.CharacterBuffs.get(character_id)
+  rescue
+    error ->
+      Logger.error("Reading the buffs of the last logout failed: #{Exception.message(error)}")
+      []
   end
 
   defp enter_zone(

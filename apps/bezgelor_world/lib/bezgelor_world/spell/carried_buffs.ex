@@ -168,23 +168,14 @@ defmodule BezgelorWorld.Spell.CarriedBuffs do
 
   def store(_character_id, _carried, _now), do: :ok
 
-  @doc "What the character had at the last write (`store/3`), with the ends it has now. Read by the login."
-  @spec stored(integer() | nil, integer()) :: [t()]
-  def stored(character_id, now) when is_integer(character_id) do
-    for buff <- CharacterBuffs.get(character_id) do
+  @doc "What the login read of the last write (`BezgelorDb.CharacterBuffs.get/1`), with the ends it has now."
+  @spec stored([map()], integer()) :: [t()]
+  def stored(buffs, now) do
+    for buff <- buffs do
       {away_ms, buff} = Map.pop!(buff, :away_ms)
       shift(buff, if(real_time?(buff.spell4_id), do: now - away_ms, else: now))
     end
-  rescue
-    error ->
-      Logger.error(
-        "[CarriedBuffs] reading the buffs of the last logout failed: #{Exception.message(error)}"
-      )
-
-      []
   end
-
-  def stored(_character_id, _now), do: []
 
   defp shift(buff, ms),
     do: %{buff | rows: Map.new(buff.rows, fn {row, ends} -> {row, ends && ends + ms} end)}

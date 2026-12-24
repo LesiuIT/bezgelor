@@ -3198,6 +3198,13 @@ defmodule BezgelorWorld.Zone.Instance do
         _from,
         state
       ) do
+    # A login's come from the database, a world change's from the zone before.
+    spell_state =
+      case Map.get(spell_state, :stored_buffs, []) do
+        [] -> spell_state
+        stored -> Map.put(spell_state, :carried_buffs, CarriedBuffs.stored(stored, now()))
+      end
+
     spell_state = buffs_of_standing_unit(state, entity.guid, character, spell_state)
 
     # The character's unit on another connection (one that is lost and not timed out yet, or a second client)

@@ -766,7 +766,7 @@ defmodule BezgelorWorld.Travel.TeleportTest do
     a_minute_ago = DateTime.add(DateTime.utc_now(), -60, :second)
     BezgelorDb.Repo.update_all(BezgelorDb.Schema.CharacterBuff, set: [kept_at: a_minute_ago])
 
-    assert [flask, statue] = CarriedBuffs.stored(character.id, now)
+    assert [flask, statue] = character.id |> CharacterBuffs.get() |> CarriedBuffs.stored(now)
     assert flask.rows == %{1 => now + 600_000, 2 => nil}
     assert_in_delta statue.rows[1], now + 540_000, 30_000
     assert statue.rows[2] == nil
@@ -803,7 +803,8 @@ defmodule BezgelorWorld.Travel.TeleportTest do
     target = %{world_id: @world_b, position: {1.0, 2.0, 3.0}, rotation: {0.0, 0.0, 0.0}, source: :ship}
     assert {:ok, _, state} = Teleport.teleport_to(state, target)
     Connection.leave_world(state, :logout)
-    assert [%{spell4_id: @flask, stacks: 1} = kept] = CarriedBuffs.stored(character.id, System.monotonic_time(:millisecond))
+    now = System.monotonic_time(:millisecond)
+    assert [%{spell4_id: @flask, stacks: 1} = kept] = character.id |> CharacterBuffs.get() |> CarriedBuffs.stored(now)
     assert [ends] = Map.values(kept.rows)
     # (with the time it had as they left, not that of the write before)
     assert_in_delta ends, first - 3_600_000, 30_000
