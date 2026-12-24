@@ -257,6 +257,142 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
     end
   end
 
+  # GitHub #2685: a player who left the last dig undone came to another world still under the
+  # Spirit Vind form (36424) with Sense and Dig on bar 333. This describe saves the state such a
+  # player had (the talk, Sense and the first dig done) and enters the world twice with it.
+  describe "an Exile with the talk, Sense and the first dig done, entering the world" do
+    # Sylvan Glade, part of 1580 in Celestion (248), where quest 7023 is given.
+    @glade 300
+    # Bar 333 is the ActionBarShortcutSet 36424's ActionBarSet aura shows (Sense, Dig, Jump Hover),
+    # in the FloatingSpellBar slot the spell's effect word 0 names.
+    @bar_set 333
+
+    setup do
+      id = 74_000 + System.unique_integer([:positive])
+      MemoryStore.reset(id)
+      on_exit(fn -> MemoryStore.reset(id) end)
+
+      MemoryStore.save_quest(id, %{
+        id: @quest,
+        state: 1,
+        flags: 2,
+        objectives: [1, 1, 1, 1, 0, 0],
+        reset: nil
+      })
+
+      zone =
+        start_zone(world_id: 51, instance_id: 843_000 + System.unique_integer([:positive]))
+
+      {:ok, id: id, zone: zone}
+    end
+
+    test "the saved log alone puts the form on at Yaenna, in Celestion, with bar 333", %{
+      id: id,
+      zone: zone
+    } do
+      # A new session: the entry is what reads the saved log.
+      guid = enter_at_yaenna(zone, id, @yaenna_at, @glade)
+      # The form's cast takes 2 s: read the packets of that window, then the form.
+      packets = collect_packets_for(form_window())
+
+      assert eventually(fn -> @vind_form in auras(zone, guid) end, form_window()),
+             "the entry put no #{@vind_form} on the player of 7023 with the talk done " <>
+               "(world #{elem(zone, 0)}, step entry)"
+
+      # Its ActionBarSet: a real ServerShowActionBar of bar 333, and the bar the zone's own info
+      # holds (`Zone.PlayerAuras.bar_slots/1`, the reader the bar buttons use).
+      assert Enum.any?(packets, &show_bar?(&1, @bar_set)),
+             "the entry put #{@vind_form} on without a ServerShowActionBar of bar #{@bar_set} " <>
+               "(world #{elem(zone, 0)}, step entry, bars #{inspect(bar_sets(zone, guid))})"
+
+      assert @bar_set in bar_sets(zone, guid),
+             "the player holds no bar #{@bar_set} (world #{elem(zone, 0)}, step entry, " <>
+               "bars #{inspect(bar_sets(zone, guid))})"
+
+      # The saved progress is as it was: the two digs are still open.
+      assert %{state: 1, objectives: [1, 1, 1, 1, 0, 0]} = quest(id)
+    end
+
+    test "the same saved log in another world puts nothing on the player nor bar 333", %{
+      id: id
+    } do
+      # A world of its own, outside 51 (`ScriptCase.start_zone/1`): its entry is the ordinary one of
+      # a player coming into a world, and the zone the client last reported is deliberately the one
+      # in Celestion.
+      zone = start_zone(instance_id: 843_500 + System.unique_integer([:positive]))
+
+      guid = enter_at_yaenna(zone, id, @yaenna_at, @glade)
+
+      # The player and the quest are loaded: the absence below is about the form, not about a
+      # player or a log that never arrived.
+      assert {:ok, %{log: log}} = Instance.command_snapshot(zone, guid)
+      assert %{state: 1, objectives: [1, 1, 1, 1, 0, 0]} = log.quests[@quest]
+      assert %{state: 1, objectives: [1, 1, 1, 1, 0, 0]} = quest(id)
+
+      # The entry's own effects have resolved (the entry call returned, and `Instance.info/1` is
+      # answered after it), so a cast the entry started has its whole 2 s to land here.
+      packets = collect_packets_for(form_window())
+
+      refute eventually(fn -> @vind_form in auras(zone, guid) end, form_window()),
+             "the player outside the quest's world got #{@vind_form} " <>
+               "(world #{elem(zone, 0)}, step entry, quest #{@quest})"
+
+      refute @bar_set in bar_sets(zone, guid),
+             "the player outside the quest's world got bar #{@bar_set} " <>
+               "(world #{elem(zone, 0)}, step entry, quest #{@quest})"
+
+      refute Enum.any?(packets, &show_bar?(&1, @bar_set)),
+             "the player outside the quest's world was sent bar #{@bar_set} " <>
+               "(world #{elem(zone, 0)}, step entry, quest #{@quest})"
+    end
+
+    # The Exile enters at Yaenna, its client reporting WorldZone `world_zone_id`; `Instance.info/1`
+    # then answers after the entry call has been handled, the barrier this file's casts use.
+    defp enter_at_yaenna(zone, id, position, world_zone_id) do
+      guid =
+        enter(zone, connection(),
+          id: id,
+          position: position,
+          character: [level: 9, faction_id: @exile, race: 1, world_zone_id: world_zone_id]
+        )
+
+      _ = Instance.info(zone)
+      guid
+    end
+
+    # How long a form's own cast may take, plus a margin: the window in which its aura lands.
+    defp form_window do
+      {:ok, spell4} = BezgelorData.Store.get(:spells, @vind_form)
+      BezgelorWorld.Spell.CastMethod.duration(spell4) + 2_000
+    end
+
+    # The ActionBarShortcutSets the player's ActionBarSet auras show, as the zone's own info holds
+    # them (`Zone.PlayerAuras.bar_slots/1` and `shown_bar/2`, the reader `bar_button/3` uses).
+    defp bar_sets(zone, guid) do
+      info = player_info(zone, guid)
+
+      for slot <- BezgelorWorld.Zone.PlayerAuras.bar_slots(info),
+          set = BezgelorWorld.Zone.PlayerAuras.shown_bar(info, slot),
+          set != nil,
+          do: set
+    end
+
+    # The ServerShowActionBar payload of a set: ShortcutSet (4 bits), ActionBarShortcutSetId (14).
+    defp show_bar?({:server_show_action_bar, data}, set) do
+      {:ok, _slot, r} = PacketReader.read_bits(PacketReader.new(data), 4)
+      {:ok, id, _} = PacketReader.read_bits(r, 14)
+      id == set
+    end
+
+    defp show_bar?(_packet, _set), do: false
+
+    defp player_info(zone, guid) do
+      {world, instance} = zone
+      pid = GenServer.whereis(Instance.via_tuple(world, instance))
+      :sys.get_state(pid).player_info[guid] || %{}
+    end
+  end
+
   describe "an Exile holding the quest with the three digs left" do
     setup do
       id = 74_000 + System.unique_integer([:positive])
