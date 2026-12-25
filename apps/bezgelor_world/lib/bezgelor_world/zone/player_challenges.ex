@@ -273,6 +273,17 @@ defmodule BezgelorWorld.Zone.PlayerChallenges do
   def activated(state, _guid, _creature_id, _effect, _except), do: state
 
   @doc """
+  A player used a unit that gives a challenge (`Challenge.given_by/1`): it unlocks and starts. The caller
+  has checked that the unit is offered to the player (`Zone.Instance`).
+  """
+  def given(state, guid, challenge_id, effect) do
+    update(state, guid, effect, fn p, now ->
+      {s, out} = Challenge.given(p.challenges, challenge_id, now, ctx(state, guid, p))
+      {%{p | challenges: s}, out}
+    end)
+  end
+
+  @doc """
   A player touched a unit (caught a challenge NPC, `{:touch, player, unit}` from a script): a
   General challenge whose challenge NPCs include `creature_id` counts it, and starts on it
   (`Challenge.touch_creatures/1`).
@@ -312,11 +323,18 @@ defmodule BezgelorWorld.Zone.PlayerChallenges do
     end
   end
 
-  @doc "A player's spell executed (Ability, General)."
-  def cast(state, guid, spell4_id, effect) do
+  defp creature_ids(state, guids) do
+    for guid <- guids,
+        %{entity: %{creature_id: cid}} when is_integer(cid) <- [state.zone_creatures.creatures[guid]],
+        do: cid
+  end
+
+  @doc "A player's spell executed (Ability, General) on the units `hit_guids`."
+  def cast(state, guid, spell4_id, hit_guids, effect) do
     if Map.has_key?(players(state), guid) and map_size(players(state)[guid].challenges.active) > 0 do
       update(state, guid, effect, fn p, now ->
-        {s, out} = Challenge.event(p.challenges, {:cast, spell4_id}, now, ctx(state, guid, p))
+        ctx = state |> ctx(guid, p) |> Map.put(:hit, creature_ids(state, hit_guids))
+        {s, out} = Challenge.event(p.challenges, {:cast, spell4_id}, now, ctx)
         {%{p | challenges: s}, out}
       end)
     else

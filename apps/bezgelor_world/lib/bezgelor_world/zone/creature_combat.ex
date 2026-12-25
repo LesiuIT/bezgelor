@@ -2012,6 +2012,17 @@ defmodule BezgelorWorld.Zone.CreatureCombat do
     |> script_stop(now)
   end
 
+  @doc "Its foes are none any more (`Zone.CreatureFactions`): out of the fight where it stands."
+  @spec stand_down(map(), integer()) :: map()
+  def stand_down(c, now) do
+    c
+    |> end_fight()
+    |> clear_hostility()
+    |> Map.update!(:ai, &AI.exit_combat/1)
+    |> Map.put(:leash_position, nil)
+    |> script_stop(now)
+  end
+
   # Out of combat, for its viewers and for itself; where it goes is the caller's.
   defp end_fight(c) do
     send_to_viewers(c, %ServerEntityTargetUnit{unit_id: guid(c), new_target_id: 0})

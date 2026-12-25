@@ -2678,6 +2678,28 @@ Within each area the most gameplay-relevant entries come first.
   the retired rows. A game master can still unlock one by id. Where: `challenge.ex`
   `without_reward_track?/1`, `area_index/0`. Status: designed (which challenges an area unlocks); the
   client behaviour is from its code. Whether retail listed these challenges in the log is not captured.
+- **A challenge that a unit gives unlocks on using the unit, not by its area** (2026-12-25, GitHub #3490).
+  Five placed units with an activate spell are shown only while their challenge is not unlocked
+  (`prerequisiteIdVisibility`, ChallengeLocked 74 NotEqual): the EMP Pistol 22133 (Turret Short Circuit
+  208), the Fire Bombs 57121 (Cooking with Fire 63), the Discarded Torch 34184 (Burn the Bodies 522), the
+  Glop Gun 35384 (Tar and Feather 557) and the Dead Striketeam Soldier 39905 (Disarming Fingers 689). Their
+  `prerequisiteIdAnimState`, by which the client offers them for use, reads the same condition with a level
+  and, for three of them, a faction (the pistol: an Exile of level 14 on). Entering the area unlocked the challenge and so took the unit away.
+  Using it now unlocks the challenge and starts it, for a player who meets that condition. A giver that no
+  captured spawn places (the Field Medic's Kit 18811 of 112) gives nothing, and 112 keeps its area unlock. Where:
+  `challenge.ex` `given_by/1`, `given/4`; `Zone.Instance` `challenge_given/3`. Status: derived (client
+  tables); that the use also starts the challenge is designed. No recording of these units in use was found.
+- **An Ability challenge's cast aimed at one unit counts only on a unit its reward pane names**
+  (2026-12-25, GitHub #3490). The EMP pistol's spell (29225, Spell4TargetMechanics `targetType` 1) can be
+  cast at any foe, and the challenge asks for turrets (pane 6321, the Crimson Intrusion Turret 22137). A
+  cast at an area or at the caster, and a challenge whose pane names no creature, count by the cast. Where:
+  `challenge.ex` `aimed_past_pane?/3`. Status: derived (the panes and the progress texts); not seen in a recording.
+- **A creature under a timed FactionSet aura is of that faction while it lasts** (2026-12-25, GitHub #3490).
+  The short-circuited turret of 208 is an Exile's (Faction2 171) for 15 s, then its spell's delayed damage
+  breaks it. It leaves the fight with players it is no longer hostile to, where it stands. A row with no
+  duration is left to the quest that uses it. Creatures do not start fights with each other on this server,
+  so the turned turret does not fire at the Crimson Legion. Where: `Zone.CreatureFactions`. Status: derived
+  (Spell4Effects effectType 9); leaving the fight at once is designed.
 - **A challenge that fails with no tier reached has no cooldown** (2026-12-10,
   player report 1078, Licking Lolli-Lopps, Celestion). Every failure (time out, leaving the area
   before bronze) set the 30-minute cooldown, so the failed-challenge panel's Retry button was refused
