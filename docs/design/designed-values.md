@@ -2700,7 +2700,8 @@ Within each area the most gameplay-relevant entries come first.
   `challenge.ex` `aimed_past_pane?/3`. Status: derived (the panes and the progress texts); not seen in a recording.
 - **A creature under a timed FactionSet aura is of that faction while it lasts** (2026-12-25, GitHub #3490).
   The short-circuited turret of 208 is an Exile's (Faction2 171) for 15 s, then its spell's delayed damage
-  breaks it (`Spell.Caster` `turned_damage_timing/2`: a Damage row due as the spell's own FactionSet runs out).
+  breaks it (`Spell.Caster` `turned_damage_timing/2`: a Damage row due as the spell's own FactionSet
+  runs out; a creature does not deflect it, designed).
   It leaves the fight with players it is no longer hostile to, where it stands, and goes home as its side
   changes back. A row with no duration is left to the quest that uses it, and so is Denial of Service's
   tool (41663), whose mission counts the kills of the units it would turn. Creatures do not start fights with each other on this server,

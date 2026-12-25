@@ -8004,7 +8004,13 @@ defmodule BezgelorWorld.Spell.Caster do
 
     opts = Keyword.put(opts, :spell4_id, spell4.id)
     opts = if opts[:defer_hit], do: Keyword.put(opts, :defer_shield, true), else: opts
-    opts = if killing_row?(victim, caster_unit, spell4), do: Keyword.put(opts, :no_deflect, true), else: opts
+
+    # (nor does a short-circuited turret, which breaks as its 15 s are over: `turned_damage_timing/2`)
+    no_deflect? =
+      killing_row?(victim, caster_unit, spell4) or
+        (Map.get(victim, :type) == :creature and turned_damage_delay(effect, spell4) > 0)
+
+    opts = if no_deflect?, do: Keyword.put(opts, :no_deflect, true), else: opts
 
     result = DamageCalculator.calculate(attacker(caster_unit), victim, effect, opts)
 
