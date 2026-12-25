@@ -62,6 +62,7 @@ defmodule BezgelorWorld.Challenge do
 
   alias BezgelorData.Store
   alias BezgelorProtocol.Packets.World.{ServerChallengeResult, ServerChallengeUpdate}
+  alias BezgelorWorld.DesignedSpawns
   alias BezgelorWorld.Housing.PlugChallenges
 
   @duration_ms 300_000
@@ -272,6 +273,7 @@ defmodule BezgelorWorld.Challenge do
     creature_groups(0)
     activate_index()
     givers()
+    pane_names_units?(0)
     kill_scales()
     :ok
   end
@@ -638,7 +640,8 @@ defmodule BezgelorWorld.Challenge do
   end
 
   @doc """
-  Challenge ids unlocked by being in an area (`worldZoneIdRestriction`, else `worldZoneId`); not a
+  Challenge ids by area (`worldZoneIdRestriction`, else `worldZoneId`; `zones_entered/3` leaves out those a
+  unit gives); not a
   retired row's, nor one without a reward track (`without_reward_track?/1`), nor one of the Housing
   zone (a plug's, unlocked on its plot: `plots_entered/3`).
   """
@@ -726,7 +729,7 @@ defmodule BezgelorWorld.Challenge do
         Map.update(acc, cid, [tg], &[tg | &1])
       end)
 
-    %{groups: index, owners: owners, named: MapSet.new(members, &elem(&1, 1))}
+    %{groups: index, owners: owners}
   end
 
   # A unit belongs to an Item or Collect challenge when it has the activate spells of a pane member and its
@@ -992,7 +995,7 @@ defmodule BezgelorWorld.Challenge do
 
   @doc """
   The player is in these zones (its WorldZone and parents): unlock the challenges of those areas, but
-  not one that a unit gives (`given_by/1`).
+  not one that a unit gives (`given_by/1`), whether or not the player is offered that unit.
   """
   def zones_entered(%__MODULE__{} = s, zones, now) do
     index = area_index()
@@ -1008,15 +1011,16 @@ defmodule BezgelorWorld.Challenge do
   end
 
   @doc """
-  The challenge that using a unit of `creature_id` gives, or nil. Its Creature2 row says so: the unit is
-  shown only while the challenge is not unlocked (`prerequisiteIdVisibility`, ChallengeLocked 74
-  NotEqual), and it has an activate spell. The EMP Pistol (22133) gives Turret Short Circuit (208), the
+  The challenge that using a unit of `creature_id` gives, or nil. Its Creature2 row says so: its visibility
+  condition asks that the challenge is not unlocked (`prerequisiteIdVisibility`, ChallengeLocked 74 NotEqual;
+  39905 and 58405 are also shown while theirs runs), and it has an activate spell. The EMP Pistol (22133) gives Turret Short Circuit (208), the
   Fire Bombs (57121) Cooking with Fire (63), the Discarded Torch (34184) Burn the Bodies (522), the Glop
-  Gun (35384) Tar and Feather (557) and the Dead Striketeam Soldier (39905) Disarming Fingers (689).
+  Gun (35384) Tar and Feather (557), the Dead Striketeam Soldier (39905) and the Dead Dropteam Trooper (58405)
+  Disarming Fingers (689 and 1088).
 
   The client offers such a unit for use only while its `prerequisiteIdAnimState` holds, which reads the
   same condition: unlocked on entering the area (GitHub #3490), the challenge took its own giver away.
-  A giver that no captured spawn places (the Field Medic's Kit 18811 of 112) gives nothing, and its
+  A giver that no spawn places (the Field Medic's Kit 18811 of 112) gives nothing, and its
   challenge stays unlocked by its area.
   """
   @spec given_by(non_neg_integer()) :: non_neg_integer() | nil
@@ -1027,8 +1031,8 @@ defmodule BezgelorWorld.Challenge do
     case :persistent_term.get({__MODULE__, :givers}, nil) do
       nil ->
         index = build_givers()
-        # (not before the spawns are loaded)
-        if Store.get_all_spawn_zones() != [], do: :persistent_term.put({__MODULE__, :givers}, index)
+        # (not before the creatures and the spawns are loaded)
+        if index != %{}, do: :persistent_term.put({__MODULE__, :givers}, index)
         index
 
       index ->
@@ -1038,22 +1042,27 @@ defmodule BezgelorWorld.Challenge do
 
   defp build_givers do
     candidates =
-      for c <- Store.list(:creatures_full),
+      for c <- Store.list_referencing(:creatures_full, :prerequisiteIdVisibility),
           id = locked_challenge(Map.get(c, :prerequisiteIdVisibility)),
           activate_spells(c) != [],
           info(id) != nil and not retired?(id),
           into: %{},
           do: {row_id(c), id}
 
-    placed =
+    placed = placed_units()
+    Map.filter(candidates, fn {cid, _id} -> MapSet.member?(placed, cid) end)
+  end
+
+  # The Creature2 ids with a place in the world: the captured spawns and our own that are switched on.
+  defp placed_units do
+    captured =
       for zone <- Store.get_all_spawn_zones(),
           list <- [:creature_spawns, :object_spawns, :resource_spawns],
           %{creature_id: cid} <- Map.get(zone, list) || [],
-          is_map_key(candidates, cid),
           into: MapSet.new(),
           do: cid
 
-    Map.filter(candidates, fn {cid, _id} -> MapSet.member?(placed, cid) end)
+    for {_world, defs} <- DesignedSpawns.all(), d <- defs, DesignedSpawns.switched_on?(d), into: captured, do: d.creature_id
   end
 
   # The challenge a prerequisite asks to be not unlocked.
@@ -1075,7 +1084,7 @@ defmodule BezgelorWorld.Challenge do
 
   @doc """
   The player used the unit that gives challenge `id` (`given_by/1`): it unlocks, and starts as from the
-  log, wherever in its area the unit lies. One already unlocked is left alone (its unit is not offered).
+  log, wherever in its area the unit lies. One already unlocked is left alone.
   """
   def given(%__MODULE__{} = s, id, now, ctx) do
     if record(s, id).unlocked do
@@ -1445,7 +1454,7 @@ defmodule BezgelorWorld.Challenge do
   # An Ability challenge's cast aimed at one unit (its Spell4TargetMechanics `targetType` 1) that hit none
   # of the units its reward pane names: the EMP pistol of Turret Short Circuit (208, "short circuit the
   # turrets") fired at a wolf. A cast at an area or at the caster, and a challenge whose pane names no
-  # creature, count by the cast alone.
+  # creature with a place in the world (Peep Chase 690), count by the cast alone.
   defp aimed_past_pane?(%{type: @type_ability, reward_pane: pane}, {:cast, spell}, %{hit: hit}),
     do:
       pane > 0 and aimed?(spell) and pane_names_units?(pane) and
@@ -1460,7 +1469,18 @@ defmodule BezgelorWorld.Challenge do
     end
   end
 
-  defp pane_names_units?(pane), do: MapSet.member?(group_index().named, pane)
+  defp pane_names_units?(pane) do
+    case :persistent_term.get({__MODULE__, :placed_panes}, nil) do
+      nil ->
+        placed = placed_units()
+        panes = for {cid, groups} <- group_index().groups, cid in placed, tg <- groups, into: MapSet.new(), do: tg
+        if MapSet.size(panes) > 0, do: :persistent_term.put({__MODULE__, :placed_panes}, panes)
+        pane in panes
+
+      panes ->
+        pane in panes
+    end
+  end
 
   # A General challenge's use: its target (a TargetGroup or a Spell4 that a unit is in), or the
   # uses of its reward pane's units (`pane_counts?/1`). Frantic Field Medicine 112 has no target

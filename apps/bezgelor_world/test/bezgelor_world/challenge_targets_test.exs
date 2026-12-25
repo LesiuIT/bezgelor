@@ -14,6 +14,7 @@ defmodule BezgelorWorld.ChallengeTargetsTest do
 
     %{
       zone_id: 1,
+      zone_creatures: %BezgelorWorld.Zone.Creatures{},
       player_challenges: %{1 => %{challenges: s, character_id: nil, zones: []}},
       player_info: %{},
       entities: %{}

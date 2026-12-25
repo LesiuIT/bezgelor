@@ -22,14 +22,15 @@ defmodule BezgelorWorld.Challenges.TurretShortCircuitTest do
 
   Client tables: the pistol is shown while 208 is not unlocked (prerequisite 26025) and offered for use to
   an Exile of level 14 on, while 208 is not unlocked (4872), so entering Galeras, which unlocked 208, took
-  it away. Its Spell4 29225 is a 3 s channel at one unit within 18 m that sets the unit's faction to 171 for
-  15 s and deals damage 15 s later.
+  it away. Its Spell4 29225, cast at one unit within 18 m, sets the
+  unit's faction to 171 for 15 s and has a Damage row with a delay of 15 s.
   """
   use BezgelorWorld.ScriptCase, async: false
 
   alias BezgelorData.Store
   alias BezgelorProtocol.PacketReader
   alias BezgelorWorld.Challenge
+  alias BezgelorWorld.Zone.CreatureFactions
 
   @challenge 208
   @pistol 22_133
@@ -41,7 +42,14 @@ defmodule BezgelorWorld.Challenges.TurretShortCircuitTest do
   # The Growling Forest (WorldZone 1012 under 1011 and Galeras 29); the pistols lie in 1005 (993, 29).
   @pistol_zone 1005
 
-  @givers %{22_133 => 208, 57_121 => 63, 34_184 => 522, 35_384 => 557, 39_905 => 689}
+  @givers %{
+    22_133 => 208,
+    57_121 => 63,
+    34_184 => 522,
+    35_384 => 557,
+    39_905 => 689,
+    58_405 => 1088
+  }
 
   @moduletag timeout: 120_000
 
@@ -122,7 +130,7 @@ defmodule BezgelorWorld.Challenges.TurretShortCircuitTest do
       assert 494 in unlocked
 
       assert length(unlocked) ==
-               length(Challenge.area_index() |> Map.values() |> List.flatten()) - 5
+               length(Challenge.area_index() |> Map.values() |> List.flatten()) - 6
     end
 
     test "start their challenge where they lie" do
@@ -133,6 +141,16 @@ defmodule BezgelorWorld.Challenges.TurretShortCircuitTest do
               spawn.creature_id == creature,
               do: spawn
 
+        designed =
+          for {_world, defs} <- BezgelorWorld.DesignedSpawns.all(),
+              d <- defs,
+              d.creature_id == creature,
+              do: d
+
+        # (the pistols' spawns and the troopers' name no area)
+        area = %{@pistol => @pistol_zone, 58_405 => 2686}[creature]
+        spawns = if area, do: [%{area_id: area}], else: spawns
+        assert designed == [] or creature == 58_405
         assert spawns != []
 
         for spawn <- spawns do
@@ -153,6 +171,13 @@ defmodule BezgelorWorld.Challenges.TurretShortCircuitTest do
       {:ok, zone} -> [id | parents(zone[:parent_zone_id] || 0)]
       _ -> [id]
     end
+  end
+
+  test "a pane with no unit in the world does not keep an aimed cast from counting" do
+    # Whipthorn Sampler (844): the Mired Whipthorn has no spawn.
+    {s, _} = Challenge.activate(%Challenge{}, 844, 0, %{force: true})
+    {s, _} = Challenge.event(s, {:cast, Challenge.info(844).target}, 1, %{hit: []})
+    assert s.active[844].count == 1
   end
 
   describe "the EMP Pistol" do
@@ -196,7 +221,32 @@ defmodule BezgelorWorld.Challenges.TurretShortCircuitTest do
       assert own != {171, 171}
       assert unit(zone, turret).ai.state != :combat
 
-      assert eventually(fn -> dead?(zone, turret) end, 20_000), "the turret did not break"
+      # The aura over (here with 15 s still to go), its own side is back; one a quest turned meanwhile stays turned.
+      state = :sys.get_state(Instance.via_tuple(elem(zone, 0), elem(zone, 1)))
+      now = System.monotonic_time(:millisecond)
+      assert CreatureFactions.tick(state, now) == state
+      over = change(state, turret, &Map.put(&1, :auras, %{}))
+      assert over |> CreatureFactions.tick(now) |> side(turret) == own
+      assert CreatureFactions.tick(over, now).aura_factions == %{}
+
+      quest_side = %{faction1: 218, faction2: 218}
+
+      turned =
+        change(
+          over,
+          turret,
+          &Map.merge(&1, %{turned_from: %{}, spawn_def: Map.merge(&1.spawn_def, quest_side)})
+        )
+
+      turned = CreatureFactions.tick(turned, now)
+      assert side(turned, turret) == {218, 218}
+      assert %{turned_from: %{faction1: back}} = turned.zone_creatures.creatures[turret]
+      assert back != 171
+
+      collect_packets_for(8_000)
+      refute dead?(zone, turret), "the turret broke before its 15 s"
+      assert factions(zone, turret) == {171, 171}
+      assert eventually(fn -> dead?(zone, turret) end, 10_000), "the turret did not break"
     end
 
     test "counts nothing on a unit that is no turret", %{zone: zone} do
@@ -206,7 +256,11 @@ defmodule BezgelorWorld.Challenges.TurretShortCircuitTest do
 
       other = placed(zone, @other)
       fire(zone, guid, other, 7)
-      collect_packets(5_000)
+
+      assert eventually(fn -> factions(zone, other) == {171, 171} end, 6_000),
+             "the pistol was not fired"
+
+      collect_packets(500)
       assert count(zone, guid) == 0
     end
   end
@@ -215,6 +269,15 @@ defmodule BezgelorWorld.Challenges.TurretShortCircuitTest do
     {world, instance} = zone
     :sys.get_state(Instance.via_tuple(world, instance)).zone_creatures.creatures[guid]
   end
+
+  defp change(state, guid, fun),
+    do: update_in(state.zone_creatures, &BezgelorWorld.Zone.Creatures.update(&1, guid, fun))
+
+  defp side(state, guid),
+    do:
+      BezgelorProtocol.Packets.World.ServerEntityCreate.creature_factions(
+        state.zone_creatures.creatures[guid]
+      )
 
   defp factions(zone, guid),
     do: BezgelorProtocol.Packets.World.ServerEntityCreate.creature_factions(unit(zone, guid))

@@ -4820,6 +4820,7 @@ defmodule BezgelorWorld.Spell.Caster do
   # DelayTime, `target_infos/4`), and proxies and the Finish wait for it too, so
   # the damage comes exactly when it did.
   @effect_despawn_unit 0x61
+  @effect_faction_set 0x09
 
   defp effect_delay(spell4) do
     effects = Store.get_spell4_effects(spell4.id)
@@ -6386,7 +6387,10 @@ defmodule BezgelorWorld.Spell.Caster do
         @effect_distributed_damage
       ] and caster_apply?(effect, caster_unit) ->
         effect_id = next_effect_id(world)
-        timing = HitTiming.timing(effect, spell4, caster_unit) || transference_delay(effect, spell4, caster_unit)
+        timing =
+          turned_damage_timing(effect, spell4) || HitTiming.timing(effect, spell4, caster_unit) ||
+            transference_delay(effect, spell4, caster_unit)
+
         timing = go_timing(timing, effect, params)
 
         # DistributedDamage (Warrior Rive, Stalker Maelstrom; no handler before, so they did no
@@ -6625,6 +6629,30 @@ defmodule BezgelorWorld.Spell.Caster do
 
   defp transference_delay(_effect, _spell4, _caster), do: nil
 
+  # An instant Damage row that comes due as the spell's own FactionSet runs out: the EMP pistol of Turret Short
+  # Circuit (29225) makes a turret an Exile's for 15 s and breaks it at 15 s. It lands at its own delay, wherever
+  # the caster is by then (`late`: no line of sight is asked for). Landed with the cast it broke the turret at once.
+  defp turned_damage_timing(%{effectType: @effect_damage} = effect, spell4) do
+    case turned_damage_delay(effect, spell4) do
+      0 -> nil
+      ms -> %{missile: nil, animation_ms: ms, late: true}
+    end
+  end
+
+  defp turned_damage_timing(_effect, _spell4), do: nil
+
+  defp turned_damage_delay(effect, spell4) do
+    delay = Map.get(effect, :delayTime) || 0
+
+    turned? =
+      delay > 0 and (Map.get(effect, :tickTime) || 0) == 0 and
+        Enum.any?(Store.get_spell4_effects(spell4.id), fn row ->
+          Map.get(row, :effectType) == @effect_faction_set and (Map.get(row, :durationTime) || 0) in 1..delay
+        end)
+
+    if turned?, do: delay - effect_delay(spell4), else: 0
+  end
+
   # Shield Surge gives the capacity proxy an earlier row delay. Resolve the heal
   # at its own delay, with the target's shield state at impact rather than at Go.
   defp shield_heal_timing(timing, %{id: @shield_surge_heal_effect} = effect, spell4, opts) do
@@ -6769,7 +6797,7 @@ defmodule BezgelorWorld.Spell.Caster do
     ms = impact_delay(timing, t, caster_unit, targets)
 
     blocked =
-      if targeted_hit?(t, caster_unit),
+      if targeted_hit?(t, caster_unit) and not Map.get(timing, :late, false),
         do: line_of_sight_result(caster_unit, Map.get(params, :root_spell4_id, 0))
 
     if landed == [] or ms == 0,
@@ -8833,13 +8861,19 @@ defmodule BezgelorWorld.Spell.Caster do
             %{
               spell4_effect_id: e.entry.id,
               effect_unique_id: e.effect_unique_id,
-              delay_time: if(go_shift > 0 and go_delayed_row?(e.entry), do: go_shift, else: 0),
+              delay_time: go_delay(e.entry, spell4, go_shift),
               time_remaining: time_remaining(e, longest),
               damage: Map.get(e, :damage)
             }
           end)
       }
     end)
+  end
+
+  defp go_delay(entry, spell4, go_shift) do
+    late = if Map.get(entry, :effectType) == @effect_damage, do: turned_damage_delay(entry, spell4), else: 0
+    shift = if go_shift > 0 and go_delayed_row?(entry), do: go_shift, else: 0
+    late + shift
   end
 
   @doc """

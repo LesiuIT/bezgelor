@@ -23,7 +23,7 @@ defmodule BezgelorWorld.Zone.PlayerChallenges do
   alias BezgelorWorld.Group.Manager, as: Groups
   alias BezgelorWorld.PublicEvent.Rewards
   alias BezgelorWorld.Quest.Relations
-  alias BezgelorWorld.Zone.HousingPlugs
+  alias BezgelorWorld.Zone.{Creatures, HousingPlugs}
 
   @share_range 60.0
   # UnitProperty2 131 (XpMultiplier).
@@ -323,17 +323,11 @@ defmodule BezgelorWorld.Zone.PlayerChallenges do
     end
   end
 
-  defp creature_ids(state, guids) do
-    for guid <- guids,
-        %{entity: %{creature_id: cid}} when is_integer(cid) <- [state.zone_creatures.creatures[guid]],
-        do: cid
-  end
-
   @doc "A player's spell executed (Ability, General) on the units `hit_guids`."
   def cast(state, guid, spell4_id, hit_guids, effect) do
     if Map.has_key?(players(state), guid) and map_size(players(state)[guid].challenges.active) > 0 do
       update(state, guid, effect, fn p, now ->
-        ctx = state |> ctx(guid, p) |> Map.put(:hit, creature_ids(state, hit_guids))
+        ctx = state |> ctx(guid, p) |> Map.put(:hit, Creatures.creature_ids(state.zone_creatures, hit_guids))
         {s, out} = Challenge.event(p.challenges, {:cast, spell4_id}, now, ctx)
         {%{p | challenges: s}, out}
       end)
