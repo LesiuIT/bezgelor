@@ -11877,7 +11877,8 @@ messages; everything below is ours.
   and the Creature2 rows (derived; 3247 reference; "The Elements of Creation", 3168, guess). Designed: in some
   missions only some of the objectives or bits have a unit in the mission's own episode (surveys 2085, 2341, 3071,
   3168; checklists 1738, 1854, 2007, 3122, 3156, 3218, 3225); such a mission is complete once every bit that a unit
-  there holds is set. "The Starblight Spreads" (3118, 3119) has no target in its episode and cannot be completed.
+  there holds is set. The five targets of "The Starblight Spreads" (3118, 3119) stand aboard the crashed ships
+  ("Aboard the crashed ships" below).
   Where: `path/scientist.ex`, `path/missions.ex`, `zone/path_hooks.ex`, `quest/checklist_index.ex`. Status: derived
   from the client; designed (missions with too few units in their episode); guess (the creatures of "The Elements of
   Creation").
@@ -24796,6 +24797,10 @@ Eldan Teleporters (`docs/research/2026-10-14-exo-lab-teleporters.md`). Where:
   - **Quest targets.** The map markers of these quests show the ship's door, or a place aboard the other ship, and the
     general rules stood the units there. They stand aboard their own ship now (`PLACED_ELSEWHERE` of
     `tools/designed_spawns/generate.py`).
+  - **Zone.** Each unit is in a zone of its own ship; the units of the rooms at the Sick Bay are in 2329 aboard the Fist
+    of Azrion and in 2515 aboard the Widowmaker. Project: Mutt (47597) stands on its marker in the Widowmaker's Sick Bay,
+    as the step's text says, but the marker's row names The Defile (2228). It is in 2515 (`CORRECTED_PLACES`), so that the
+    survey "The Starblight Spreads" (3119) counts it. Status: derived.
   - **Units that are props of the map.** The power circuits of "Danger! High Voltage" (8096, 7682) and the pipes between
     them, the fifteen cryo pods of "Freedom" (8097, 7683), Doctor Rose's pod, the medical refrigerators, the training
     consoles and Terminal 2112 are bound to the client's own props (`active_prop_id`), as the captured units of the
