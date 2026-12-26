@@ -5435,7 +5435,7 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
 - **Winterfest's four city dailies: the flag 0x4 reading, the respawns and the reaches** (2026-12-18, task W5 of the
   1.2.7 Winterfest work: Plushie Panic 10414 / 10415, Consumerism Converts 10416 / 10417, Rising Returns 10418 /
   10432, Skinflint Savings 10447 / 10448).
-  * *QuestObjective flag 0x4 means the step counts a unit again, and only these objectives read it.* The four dailies'
+  * *QuestObjective flag 0x4 means the step counts a unit again, and the flag is not read on its own.* The four dailies'
     eight steps (QuestObjective 21083, 21094, 21095, 21096, 21097, 21115, 21135, 21136) ask for more uses (8 or 6)
     than the world places units of the step. The placed rows of `designed_live_event_spawns.json` (the city decoration
     captures of PR #408 included; counted per capital, all rows of the event) are: plushies 61 in Illium (72197 x7,
@@ -5450,7 +5450,9 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
     one count per mine ("ActivateEntity counts a unit once per player", above), so reading it for every quest with the
     flag regressed quest 5593 and its tests. The reading is scoped to the objective ids in
     `apps/bezgelor_data/priv/data/designed_counts_again.json` (`BezgelorWorld.Quest.CountsAgain`,
-    `Info.counts_again?/1`); every other quest keeps the once-per-unit rule. Nobody states the flag's meaning: it is
+    `Info.counts_again?/1`); every quest not listed there keeps the once-per-unit rule. "Recommended Doses" (8062, 7757)
+    is listed too, on a recording (its own entry in Quests), and its Dominion step carries no flag, so the list alone
+    decides. Nobody states the flag's meaning: it is
     our reading of these eight rows, with the 8247 counter-example keeping it out of every other quest. Status: guess
     for the meaning, derived for the list.
   * *A unit a quest step takes out of the world comes back in 3000 ms.* A caught Runaway Plushie is caught with its own
@@ -6115,6 +6117,24 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   Where: `zone/player_quests.ex` `activated/3`, `interacted/3`,
   `unit_spent?/2`, `zone/instance.ex` `hide_spent_unit/3`. Status: designed
   (bez-n4e, bez-g3x).
+- **"Recommended Doses" (Exile 8062, Dominion 7757): the shot, the count and the fire** (2026-12-26). Vera (Spell4
+  41093) and the Inquisitor (69507) carry the same rows: the gun in hand for 2.5 s (DisguiseOutfit) and, with
+  delayTime 500, a ProxyRandomExclusive over four spells of equal weight (shrink, ice, fire, electric). Read frame by
+  frame in a recording of each quest.
+  * *A ProxyRandomExclusive row waits for its own delayTime, as a Proxy row does.* The gun is up at 0:54.60 and the
+    missile leaves at 0:55.00 (8062). A player's cast waits; a creature's still goes off at once unless its script
+    opts in (`delay_proxies`). Where: `spell/caster.ex` `random_proxy_waits/4`. Status: reference (the two guns),
+    derived (the other spells with such a row).
+  * *The step counts with the gun, not with the shot.* The tracker's percentage changes 0.13 to 0.20 s after the gun is
+    up and 0.27 to 0.40 s before the missile is seen in five uses of 8062, and in the same frame as the gun in four
+    shots of 7757 (15 frames a second). The line in the middle of the screen fades in later. Ours: at the cast. Where:
+    `zone/instance.ex` `credit_spell_success/4`. Status: reference.
+  * *Every shot at one creature counts.* Four shots at one Corrupted Pouncer give 12, 25, 37 and 50 % (7757).
+    Where: `designed_counts_again.json`. Status: reference (7757), derived (8062, the same step).
+  * *The fire hurts as it lands, then every 500 ms.* The target's health falls 0.13 s after the missile is first seen
+    and again 0.4 to 0.5 s later (8062). Its last tick falls on the end of its 7 s, so it can tick 15 times. No column of
+    the row tells it from a burn that waits, so 69369 and 69510 are listed by id. Where: `spell/auras.ex`
+    `@tick_on_landing`. Status: reference (69369), derived (69510, the same row; the count of ticks).
 - **A unit advances an objective once per player, for every objective type**
   (bez-n4e, widened): an activation or interaction that moves an objective
   records the unit against that objective in the quest (`quest.used_units`,
