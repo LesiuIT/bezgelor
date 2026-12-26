@@ -662,7 +662,7 @@ CORRECTED_PLACES = {
                         'both quests (https://www.youtube.com/watch?v=y8lFgsju0HY&t=701, '
                         'https://www.youtube.com/watch?v=MjqQkQkxHg0&t=2184; GitHub #3164)',
                         [(-2.20559, 0.0, 0.0), (2.175148, 0.1411766, 0.169999), (-3.141593, 0.0, 0.0),
-                         (1.858726, 0.06425838, -0.1663655)], 'reference'),
+                         (1.858726, 0.06425838, -0.1663655)]),
     # "Buried Shinies! Exploding Mines!" (7149): the marker of the hand-in (WorldLocation2 27062, radius 12 m) has no facing.
     # Jabbithole's users saw Treasure Hunter Pallavi 2 m from it, and a recording of the retail quest shows her there with
     # Treasure Hunter Agni (`designed_scenery.json`), both facing west, the holdout's beacon on her left (#3465).
