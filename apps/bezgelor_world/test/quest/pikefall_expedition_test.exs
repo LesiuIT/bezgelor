@@ -125,6 +125,19 @@ defmodule BezgelorWorld.Quest.PikefallExpeditionTest do
       assert length(near(zone, @supplies)) == 20
       assert near(zone, @depot) != []
 
+      # A crate opened: its supplies are in hand at once (they fly to the player), and count at a depot.
+      [%{entity: crate} | _] = near(zone, @supplies)
+      Instance.player_moved(zone, guid, crate.position, {0.0, 0.0, 0.0})
+      Instance.activate_unit(zone, guid, crate.guid)
+      assert eventually(fn -> PublicEvent.held_virtual_items(event(zone), guid) == %{876 => 1} end, 6_000)
+      assert_receive {:sent, :server_loot_grant, _, _}, 2_000
+      assert count(zone, @supplies_step) == 0
+      assert eventually(fn -> length(near(zone, @supplies)) == 19 end, 3_000)
+      [%{entity: depot} | _] = near(zone, @depot)
+      Instance.player_moved(zone, guid, depot.position, {0.0, 0.0, 0.0})
+      Instance.entity_interact(zone, guid, depot.guid)
+      assert eventually(fn -> count(zone, @supplies_step) == 1 end, 3_000)
+
       # 15 supplies in: the camp grows.
       act(zone, {:advance, @event, @supplies_step, 15})
 

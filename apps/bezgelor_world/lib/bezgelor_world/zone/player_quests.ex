@@ -700,26 +700,34 @@ defmodule BezgelorWorld.Zone.PlayerQuests do
   defp virtual_flights(%{guid: looter} = info, creature_id, owner, before)
        when is_integer(owner) and owner > 0 and is_integer(looter) do
     with [_ | _] = counted <- virtual_counted(before, log(info)),
-         {:ok, %{CreationTypeEnum: @collectable_unit}} <-
-           BezgelorData.Store.get_creature_full(creature_id) do
-      for {virtual_id, count} <- counted do
-        player(%ServerLootGrant{
-          owner_unit_id: owner,
-          looter_unit_id: looter,
-          item: %LootItem{
-            loot_unit_id: BezgelorWorld.WorldManager.generate_guid(:object),
-            type: :virtual_item,
-            item_id: virtual_id,
-            amount: count
-          }
-        })
-      end
+         true <- collectable_unit?(creature_id) do
+      for {virtual_id, count} <- counted, do: player(virtual_flight(owner, looter, virtual_id, count))
     else
       _ -> []
     end
   end
 
   defp virtual_flights(_info, _creature_id, _owner, _before), do: []
+
+  @doc "Is a creature a CollectableUnit, from which the client flies what a player collects?"
+  @spec collectable_unit?(non_neg_integer()) :: boolean()
+  def collectable_unit?(creature_id),
+    do: match?({:ok, %{CreationTypeEnum: @collectable_unit}}, BezgelorData.Store.get_creature_full(creature_id))
+
+  @doc "The packet that flies `count` of a virtual item from the unit `owner` to the player `looter`."
+  @spec virtual_flight(pos_integer(), pos_integer(), pos_integer(), pos_integer()) :: struct()
+  def virtual_flight(owner, looter, virtual_id, count) do
+    %ServerLootGrant{
+      owner_unit_id: owner,
+      looter_unit_id: looter,
+      item: %LootItem{
+        loot_unit_id: BezgelorWorld.WorldManager.generate_guid(:object),
+        type: :virtual_item,
+        item_id: virtual_id,
+        amount: count
+      }
+    }
+  end
 
   # What the shown VirtualCollect steps of the accepted quests gained between two logs, `{virtual item, pieces}`, once
   # for an item.

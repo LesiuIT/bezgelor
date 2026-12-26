@@ -31,7 +31,7 @@ defmodule BezgelorWorld.Zone.PublicEvents do
   alias BezgelorWorld.Loot.DecorFinds
   alias BezgelorWorld.Quest.{ContentSteps, ObjectiveRules, QuestLog, Relations}
   alias BezgelorWorld.Spell.Auras
-  alias BezgelorWorld.Zone.{Creatures, ScriptHooks}
+  alias BezgelorWorld.Zone.{Creatures, PlayerQuests, ScriptHooks}
 
   @tick_ms 1_000
   @leave_margin 1.25
@@ -1017,6 +1017,34 @@ defmodule BezgelorWorld.Zone.PublicEvents do
       end)
       |> Enum.uniq()
     end
+  end
+
+  @doc """
+  Player `guid` used the unit `unit_id` of `creature_id`: the virtual items it yields to the running events
+  (`virtual_yields/2`) as `{state, items to drop}`. A CollectableUnit that a definition names as a source (`yields`:
+  Pikefall's Expedition Supplies) puts its item into the player's hands at once, and the client flies it to them, as on
+  film (https://www.youtube.com/watch?v=5VRInZDbvcs&t=530); any other unit leaves it as loot.
+  """
+  def virtual_used(state, guid, creature_id, unit_id, effect) do
+    items = virtual_yields(state, creature_id)
+
+    if items != [] and handed_over?(state, creature_id) do
+      state =
+        Enum.reduce(items, state, fn item, state ->
+          send_to(state, guid, PlayerQuests.virtual_flight(unit_id, guid, item, 1))
+          virtual_picked_up(state, guid, item, 1, effect)
+        end)
+
+      {state, []}
+    else
+      {state, items}
+    end
+  end
+
+  defp handed_over?(state, creature_id) do
+    Enum.any?(get(state).events, fn {_id, event} ->
+      event.definition |> Map.get(:yields, %{}) |> Map.values() |> Enum.any?(&(creature_id in &1))
+    end) and PlayerQuests.collectable_unit?(creature_id)
   end
 
   defp event_of(state, id), do: get(state).events[id]
