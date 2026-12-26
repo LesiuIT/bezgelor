@@ -66,6 +66,8 @@ defmodule BezgelorWorld.Scripts.PikefallExpedition do
   # The camp's two looks: WorldSocket 1167 is three by two cells of 32 m.
   @socket 1_167
   @area {2784.0, -3776.0, 2880.0, -3712.0}
+  # Where the props of both looks of the camp can be stood on; the rocks at its north edge are the world's own.
+  @floors {2804.0, -3774.0, 2864.0, -3726.0}
   @flags 62
   @camp 1_262
   @built_camp 1_259
@@ -513,7 +515,7 @@ defmodule BezgelorWorld.Scripts.PikefallExpedition do
 
   defp cloud, do: {:visual_effect, {:creature_id, @worker_node}, @cloud}
 
-  defp plug(id), do: {:plug, %{socket_id: @socket, plug_id: id, flags: @flags, area: @area}}
+  defp plug(id), do: {:plug, %{socket_id: @socket, plug_id: id, flags: @flags, area: @area, floors: @floors}}
 
   defp call(ctx, text),
     do: {:talking_head, Context.public_event_members(ctx, @event), {:text, text, @pike}}

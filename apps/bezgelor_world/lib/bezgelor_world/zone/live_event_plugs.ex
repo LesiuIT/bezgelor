@@ -18,8 +18,8 @@ defmodule BezgelorWorld.Zone.LiveEventPlugs do
   place of a plug's own ground or props when it goes is taken to the city's floor the same way: a client can leave its
   player hanging in the air where the ground was. A fall meanwhile costs no health. Nobody else is moved.
 
-  A script's plug has no such list, and lies on the bare ground of its world: who still stands where the plug left
-  them a second after it went, above that ground, is set down on it (`hanging/2`). Seen on a prop of Pikefall's camp: the
+  A script's plug has no such list. Its row can name the rectangle of its own floors, with nothing but bare ground
+  below them (`floors`): who still stands there a second after it went, above that ground, is set down on it (`hanging/2`). Seen on a prop of Pikefall's camp: the
   client leaves the player in the air there. One who comes in up there later falls by itself.
   """
 
@@ -139,10 +139,10 @@ defmodule BezgelorWorld.Zone.LiveEventPlugs do
 
   defp own_ground?(row, position), do: rem(row.flags, 2) == 1 and Plugs.on?(row, position)
 
-  # The ground of the world under a place in the script's plug `row` that is well above it, or nil (none known, none so far
+  # The ground of the world under a place on the floors of the script's plug `row` that is well above it, or nil (none known, none so far
   # down). A plug's lowest props are a step high.
-  defp hanging(%{world_id: world} = row, {x, y, z} = position) do
-    with true <- Plugs.on?(row, position),
+  defp hanging(%{world_id: world, floors: floors}, {x, y, z} = position) do
+    with true <- Plugs.on?(%{area: floors}, position),
          ground when is_number(ground) and y - ground > @step <-
            BezgelorData.Terrain.height_at(world, x, z) do
       {x, ground, z}
@@ -150,6 +150,8 @@ defmodule BezgelorWorld.Zone.LiveEventPlugs do
       _ -> nil
     end
   end
+
+  defp hanging(_row, _position), do: nil
 
   # That move, for as long as the player is on such a place: not once the plug is back, nor when it is elsewhere by
   # itself. The dead wait, as in `make_way/3`.

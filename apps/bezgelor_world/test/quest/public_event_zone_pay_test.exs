@@ -7,6 +7,11 @@ defmodule BezgelorWorld.Quest.PublicEventZonePayTest.Spawner do
     do: [{:spawn, creature_id, {x / 1, y / 1, z / 1}, tag: :spawned, count: count}]
 
   def on_signal(_name, _data, _ctx), do: :ok
+
+  # What a script says at the end stands above the pay of an event with a reward of its own.
+  @impl true
+  def on_public_event_finish(_event, _result, _ctx),
+    do: [{:packet, :players, %BezgelorProtocol.Packets.World.ServerUnitInUse{unit_id: 1, in_use: true}}]
 end
 
 defmodule BezgelorWorld.Quest.PublicEventZonePayTest do
@@ -24,6 +29,7 @@ defmodule BezgelorWorld.Quest.PublicEventZonePayTest do
   import BezgelorDb.DataCase, only: [account_with_character: 0]
 
   alias BezgelorDb.{AccountCurrencies, Inventory}
+  alias BezgelorProtocol.Packets.World.ServerChannelUpdateLoot
   alias BezgelorWorld.Loot.Seed
   alias BezgelorWorld.PublicEvent.Definitions
   alias BezgelorWorld.Quest.PublicEventZonePayTest.Spawner
@@ -154,10 +160,13 @@ defmodule BezgelorWorld.Quest.PublicEventZonePayTest do
     await_packet(:server_public_event_start, 3_000)
     damage(zone, bot, player, 10_000_000)
     await_packet(:server_public_event_end)
+    # The script's end first, then the pay (await_packet drops what comes before).
+    await_packet(:server_unit_in_use)
     await_packet(:server_experience_gained)
 
     # A line in the loot chat for the sum, and no credits.
-    await_packet(:server_channel_update_loot)
+    loot = await_packet(:server_channel_update_loot)
+    assert loot == BezgelorProtocol.ClientOracle.encode(ServerChannelUpdateLoot, %ServerChannelUpdateLoot{currency_id: 2, amount: 2130})
     assert Map.get(Inventory.money(id), 2, 0) == 2130
     assert Map.get(Inventory.money(id), @credits, 0) == 0
     items = Inventory.get_items(id, :bag)

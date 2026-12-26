@@ -183,6 +183,9 @@ defmodule BezgelorWorld.Quest.PikefallExpeditionTest do
       # The Stalagmight dies: the camp goes, the carts come up the road, and all are back where they were.
       # Who stands on a drill platform is set down on the ground; who jumps off as it goes is not moved.
       platform = {2813.5, -960.27, -3762.5}
+      rock = {2836.75, -960.87, -3715.25}
+      climber = enter(zone, connection(), id: 7_736, position: rock, character: [level: 9])
+      assert eventually(fn -> plugs_of(zone, climber) == [1_259] end, 3_000)
       jumper = enter(zone, connection(), id: 7_735, position: platform, character: [level: 9])
       Instance.player_moved(zone, guid, platform, {0.0, 0.0, 0.0})
       assert eventually(fn -> state(zone).entities[guid].position == platform end, 3_000)
@@ -197,7 +200,8 @@ defmodule BezgelorWorld.Quest.PikefallExpeditionTest do
       assert eventually(fn -> not running(zone) end, 5_000)
       assert_receive {:teleport_to, %{world_id: @world, position: {2813.5, y, -3762.5}}}, 4_000
       assert_in_delta y, -964.83, 0.1
-      refute_receive {:teleport_to, %{position: {_, _, -3763.0}}}, 1_500
+      # (nor who stands on a rock of the world's own beside it)
+      refute_receive {:teleport_to, _}, 1_500
       assert plug(zone) == nil
       assert near(zone, @drill) == [] and near(zone, @platform) == []
       # Those deployed a moment ago as well.

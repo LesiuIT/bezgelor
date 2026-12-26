@@ -66,7 +66,8 @@ defmodule BezgelorWorld.Script.Actions do
       blades a map script throws).
     * `{:plug, %{socket_id: s, plug_id: p, flags: f, area: {x0, z0, x1, z1}}}` - a plug (a rectangle of props and ground the
       client keeps outside the map, World type 4) is laid on a WorldSocket of an open world for every player near, in
-      place of one a script laid there before; `{:unplug, socket_id}` takes it away (`Zone.LiveEventPlugs`)
+      place of one a script laid there before; `{:unplug, socket_id}` takes it away (`Zone.LiveEventPlugs`).
+      `floors: {x0, z0, x1, z1}` names where its props can be stood on: who is left in the air there is set down
     * `{:halt_platform, who}` - a platform spawned with `rail:` stops where it is (`Zone.Platforms`)
     * `{:despawn, who}` - removed for everyone (ServerEntityDestroy); its
       scripts unload
