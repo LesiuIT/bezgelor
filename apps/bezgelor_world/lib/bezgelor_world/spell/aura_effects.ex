@@ -1261,7 +1261,7 @@ defmodule BezgelorWorld.Spell.AuraEffects do
   # would hold the player until something removed it). The other 408 spells with such a row are
   # class abilities (Savage Strike's Grounded), action bar sets (gourds, Disable 60 s), toys,
   # disguises and titles: those stay as before, but for those with a rule of their own (`own_root?/4`,
-  # `plug_cc?/3`, `polymorph_cc?/4`, and the ride spells below).
+  # `plug_cc?/3`, `polymorph_cc?/4`, `quest_cc?/4`, and the ride spells below).
   # Such a row lands also when the spell is one its ride's summoning spell casts on the player
   # (`:ride_spells` of the unit, `Zone.Mounts.ride_spells/1`), timed or until removed: the ride's
   # end removes it. The tutorial hoverboard's "Ability Disable" (85563) holds its rider's abilities

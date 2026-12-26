@@ -335,6 +335,36 @@ defmodule BezgelorWorld.Zone.HazardsTest do
     assert Hazards.blast(mine, away, 0) == {[], []}
   end
 
+  # The mine a player has disarmed is out of their view for minutes and busy for 33 s only.
+  test "a mine a player does not see is neither set off by them nor hurts them" do
+    {mine, near} = in_reach(23_151, {1000.5, 10.0, 1000.0})
+    guid = mine.entity.guid
+    unseen = put_in(near[@player][:unseen], MapSet.new([guid]))
+
+    assert {^mine, []} = Hazards.cast(mine, unseen, 0)
+    assert Hazards.blast(mine, unseen, 0) == {[@player], []}
+
+    # (somebody else who does see it sets it off, and is hurt)
+    both = Map.put(unseen, @player + 1, near[@player])
+    assert {_, [{^guid, %{spell4_id: 72_840}}]} = Hazards.cast(mine, both, 0)
+    assert Hazards.blast(mine, both, 0) == {[@player], [{@player + 1, 3_000}]}
+
+    # (another unit out of their view changes nothing)
+    other = put_in(near[@player][:unseen], MapSet.new([guid + 1]))
+    assert {_, [{^guid, %{spell4_id: 72_840}}]} = Hazards.cast(mine, other, 0)
+  end
+
+  test "a blast takes who is within 3 m of its height only" do
+    {mine, near} = in_reach(23_151, {1000.5, 10.0, 1000.0})
+    at_height = fn y -> put_in(near[@player][:position], {1000.0, y, 1000.0}) end
+
+    {armed, [_]} = Hazards.cast(mine, near, 0)
+    assert {_, [{_, %{blast: true, max_height: 3.0}}]} = Hazards.cast(armed, near, 2_000)
+
+    for y <- [7.1, 12.9], do: assert({[], [_]} = Hazards.blast(mine, at_height.(y), 0))
+    for y <- [6.9, 13.1], do: assert({[], []} = Hazards.blast(mine, at_height.(y), 0))
+  end
+
   test "a mine's warning is as long as its fuse and its circle as wide as the blast" do
     for {_, %{arm: arm, spell: blast, fuse_ms: ms}} <- Hazards.all() do
       assert {:ok, %{cast_time: ^ms}} = BezgelorData.Store.get(:spells, arm)

@@ -4210,7 +4210,7 @@ Within each area the most gameplay-relevant entries come first.
   cast (reports 551, 1058, 1448). A designed list gives each one its
   spell, its reach (ground distance plus the player's hit radius, at most 3 m up
   or down) and the least time between casts. The spell is the unit's recorded
-  ability, but for the Strainpod's, the Strain Mine's and the Land Mine's; the client tables do not say when a unit casts it.
+  ability, but for the Strainpod's, the Strain Mine's, the Land Mine's and the Sunderstone mine's; the client tables do not say when a unit casts it.
 
   | Hazard (Creature2) | Spell4 | Reach | Every |
   |---|---|---|---|
@@ -4233,7 +4233,9 @@ Within each area the most gameplay-relevant entries come first.
   player it catches onto it, whose spell then holds them for 5 s (GitHub #1527, a player report). No client row moves
   the player, so both are ours, and so is that it takes only a player within 1 m of its own height (3 m for the other
   hazards), so that nobody is pulled down from something above it. The zone looks every 250 ms: a runner whose path
-  crosses the edge of the trap can get past, and so can a fast rider. Who rides a taxi or a vehicle is not moved. The Strainpod (2026-12-13, GitHub #1955; Clearing the
+  crosses the edge of the trap can get past, and so can a fast rider. Who rides a taxi or a vehicle is not moved. The
+  pull counts as an arrival, as every move by the zone does, so for the 5 s of the hold no other creature starts a fight
+  with the player, and a player immune to the hold is moved (1.5 m at most) all the same. The Strainpod (2026-12-13, GitHub #1955; Clearing the
   Air 7790, the Podsweeper challenge 683, "Destroy Strainpods while avoiding
   blasts") is an entry whose spell is not its recorded ability: Strainpod
   Proximity (42183, base 26375 named "Strainpod Proximity": 1.25 s cast, 5 m
@@ -4270,7 +4272,10 @@ Within each area the most gameplay-relevant entries come first.
   of 5 m that fills for 2 s, no damage), which belongs to a mine of the Grimvault. A mine that is disarmed while it
   is armed does not go off; one that went off stays, and arms again. A fuse more than 1 s past its end goes out
   without a blast, as does one held by a player who has left (no zone ticks without players), and a blast spares who
-  is still loading. The Exile Mine (24251) has no trigger: one would also
+  is still loading and, as the mine itself, who is more than 3 m above or below it. A player who has disarmed a mine
+  does not see it for its respawn time (a spent unit), while it arms again for everybody else after 33 s
+  (SetBusy of 34512): no hazard is set off by a player whose client is not sent it, and a mine's blast spares them. Not
+  kept: a blast does not fail the challenge 236, whose text asks for no damage from one. The Exile Mine (24251) has no trigger: one would also
   catch the player disarming it. Where: `Zone.Hazards`; checked by
   `test/bezgelor_world/zone/hazards_test.exs`. Status: designed.
 

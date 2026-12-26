@@ -7181,16 +7181,19 @@ defmodule BezgelorWorld.Zone.Instance do
   end
 
   # The units a hazard's blast spares (`Hazards.blast/3`: players, here with their pets), the players it catches
-  # marked with their respite from the next one.
+  # marked with their respite from the next one. (A hazard that earlier work of the tick took away casts nothing.)
   defp hazard_blast(state, guid, now) do
-    creature = Map.fetch!(state.zone_creatures.creatures, guid)
-    {spared, caught} = BezgelorWorld.Zone.Hazards.blast(creature, combat_players(state), now)
-    pets = for player <- spared, {pet, _} <- state.player_info[player][:pets] || %{}, do: pet
+    with %{} = creature <- Map.get(state.zone_creatures.creatures, guid) do
+      {spared, caught} = BezgelorWorld.Zone.Hazards.blast(creature, combat_players(state), now)
+      pets = for player <- spared, {pet, _} <- state.player_info[player][:pets] || %{}, do: pet
 
-    {spared ++ pets,
-     Enum.reduce(caught, state, fn {player, until}, state ->
-       update_player_info(state, player, &Map.put(&1, :blast_respite_until, until))
-     end)}
+      {spared ++ pets,
+       Enum.reduce(caught, state, fn {player, until}, state ->
+         update_player_info(state, player, &Map.put(&1, :blast_respite_until, until))
+       end)}
+    else
+      nil -> {[], state}
+    end
   end
 
   # The zone's players as creature combat sees them.

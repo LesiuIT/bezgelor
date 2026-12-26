@@ -28,6 +28,10 @@ defmodule BezgelorWorld.Zone.Hazards do
   by it. Whom a blast with a `:respite_ms` caught is spared by the blasts of its like for that long (`blast/3`):
   such mines lie close together, and one point is within reach of up to five.
 
+  A player whose client is not sent a hazard (`unseen`) does not set it off, and the blast of one with a fuse
+  spares them: a mine is out of the view of the player who disarmed it for minutes (`Zone.Instance`, a spent unit)
+  while it lies there for everybody else, and arms again as soon as it is no longer busy.
+
   A hazard casts nothing while a script runs it, while it fights, dies or casts, or at a player
   who is dead, still loading or more than `@height_band` m above or below it. Who the spell hurts
   is the spell's and the faction rules' business (`Faction.units_hostile?/2`). One that `pulls` takes only
@@ -157,14 +161,16 @@ defmodule BezgelorWorld.Zone.Hazards do
         {creature_state
          |> Map.delete(:hazard_fuse)
          |> Map.put(:hazard_ready_at, now + hazard.every_ms),
-         [{guid, Map.put(request, :blast, true)}]}
+         [{guid, Map.merge(request, %{blast: true, max_height: @height_band})}]}
     end
   end
 
   defp cast(hazard, creature_state, players, now) do
     position = CreatureCombat.current_position(creature_state, now)
 
-    case {players |> foes(hazard) |> nearest(position, hazard.reach, band(hazard)), hazard} do
+    foes = foes(players, hazard, creature_state)
+
+    case {nearest(foes, position, hazard.reach, band(hazard)), hazard} do
       {nil, _} ->
         {creature_state, []}
 
@@ -185,15 +191,16 @@ defmodule BezgelorWorld.Zone.Hazards do
 
   @doc """
   Whom the blast of hazard `creature_state` spares and whom it catches: `{spared, caught}`, both player guids, the
-  second with the time until which other blasts then spare them (the players' `blast_respite_until`). Who is still
-  loading is spared: they have not seen the warning.
+  second with the time until which other blasts then spare them (the players' `blast_respite_until`; nobody, of a
+  hazard without `:respite_ms`). Who is still loading is spared, they have not seen the warning, and so is who does not
+  see the hazard.
   """
   @spec blast(map(), map(), integer()) ::
           {[non_neg_integer()], [{non_neg_integer(), integer()}]}
   def blast(%{entity: %{creature_id: id}} = creature_state, players, now) do
     hazard = Map.fetch!(@hazards, id)
-    {x, _, z} = CreatureCombat.current_position(creature_state, now)
-    foes = players |> foes(hazard) |> Map.filter(fn {_, p} -> here?(p) end)
+    {x, y, z} = CreatureCombat.current_position(creature_state, now)
+    foes = players |> foes(hazard, creature_state) |> Map.filter(fn {_, p} -> here?(p) end)
 
     {in_respite, open} =
       Enum.split_with(foes, fn {_, p} -> (Map.get(p, :blast_respite_until) || now) > now end)
@@ -202,8 +209,8 @@ defmodule BezgelorWorld.Zone.Hazards do
 
     # (a telegraph takes a unit that half its hit radius reaches into, `BezgelorCore.Telegraph.inside?/3`)
     caught =
-      for {guid, %{position: {px, _, pz}} = p} <- open,
-          p.alive?,
+      for {guid, %{position: {px, py, pz}} = p} <- open,
+          is_map_key(hazard, :respite_ms) and p.alive? and abs(py - y) <= @height_band,
           :math.sqrt((px - x) ** 2 + (pz - z) ** 2) <= radius + p.hit_radius / 2,
           do: {guid, now + hazard.respite_ms}
 
@@ -218,11 +225,14 @@ defmodule BezgelorWorld.Zone.Hazards do
     |> Enum.max(fn -> 0.0 end)
   end
 
-  # The players a hazard is meant for: all, or those of its `foe` faction.
-  defp foes(players, %{foe: faction}),
-    do: Map.filter(players, fn {_, p} -> Map.get(p, :faction) == faction end)
+  # The players a hazard is meant for: all who see it, or those of its `foe` faction.
+  defp foes(players, hazard, %{entity: %{guid: guid}}) do
+    foe = Map.get(hazard, :foe)
 
-  defp foes(players, _hazard), do: players
+    Map.filter(players, fn {_, p} ->
+      (foe == nil or Map.get(p, :faction) == foe) and guid not in Map.get(p, :unseen, [])
+    end)
+  end
 
   # The player casting the unit's activate spell (`activating`: the unit), or nil.
   defp user(%{entity: %{guid: guid}}, players),
