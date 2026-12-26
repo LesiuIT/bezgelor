@@ -6679,7 +6679,7 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
     Hold's; the one of Locus Dawn ends with Thermock Hold's farewell, and the order of the lines of Snowfade Grounds
     is ours. A move that no change of zone confirms is looked at after 12 s on the way in and 4 s on the way out.
 - **The rooms of Avra's Lair** (2026-12-26, GitHub #3576): what goes on around the player of The Emissary. Where:
-  `BezgelorWorld.Scripts.AvrasLairRooms`, `designed_scenery.json`. Status: tests; not checked in a client yet.
+  `BezgelorWorld.Scripts.AvrasLairRooms`, `designed_scenery.json`. Status: checked in a client beside the recording.
   - `reference` (https://www.youtube.com/watch?v=hVUE_kVAb2I, 1:10 to 2:48 and 2:57 to 3:56): the lines of the
     interrogation and of the jabbit test and their times, read at half a second. The places of sixteen guards:
     Jabbithole's sightings (Datacube creatures 12114 and 30849). The path of the jabbit: the client's Spline2 6139, at
@@ -6691,7 +6691,9 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
     from the Researcher (in the recording as the player comes up to the journal there), the weapons room at 10 m from
     the Specialist (as the player walks in), and a room rests when nobody is within 60 m (nothing of them is heard in
     Avra's hall); the assistant's 5 s at each end of her walk, about as in the recording; the way the guards face; the
-    spells of the shock (30042) and of the blast (28952), chosen by their look. Left out: three lines the recording
+    spells, chosen by their look among some forty in a client: the shock is 46717 (blue-white arcs for 4.4 s, 4.3 s in
+    the recording, where they are denser) with the start of 54038, which throws the captive up; the blast is 27783, cast
+    by the jabbit, which is gone 0.7 s later, in the smoke. Left out: three lines the recording
     does not have (188145, 188153, 188155), and the seven captives and two scanbots of the first hall: the client has
     nine paths there, but nothing says who walks which.
 - **Agent Lazilo and the priests of the Litany of Korol listed** (2026-12-22, GitHub #2466): "Meet Agent Lazilo by the
