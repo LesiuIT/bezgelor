@@ -280,8 +280,13 @@ defmodule BezgelorWorld.Scripts.PikefallExpedition do
       [{:timer, {:home, person}, @home_check_ms, data}]
     else
       _ ->
-        look = {:face, who, put_elem(@road_side, 1, elem(road, 1))}
-        if person == 0, do: {carts_gone() ++ [busy(who, false), look], idle()}, else: [look]
+        # (the way of one point ends his walk)
+        rest = [
+          {:patrol, who, [road], %{speed: @walk_speed, mode: :one_shot}},
+          {:face, who, put_elem(@road_side, 1, elem(road, 1))}
+        ]
+
+        if person == 0, do: {carts_gone() ++ [busy(who, false) | rest], idle()}, else: rest
     end
   end
 

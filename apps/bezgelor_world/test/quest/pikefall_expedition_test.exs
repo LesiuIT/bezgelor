@@ -274,13 +274,26 @@ defmodule BezgelorWorld.Quest.PikefallExpeditionTest do
              )
 
       assert [_] = creatures_of(zone, @pike, @road, 2.0)
+      # The Miners were on their rounds.
+      assert [_, _] = creatures_of(zone, @miner, @road, 10.0)
       assert script_errors(zone) == []
     end
 
     test "a run that is reset puts everybody back by the road at once", %{zone: zone} do
       [pike] = creatures_of(zone, @pike, @road, 5.0)
       act(zone, {:start, @event, :gm})
-      assert eventually(fn -> away?(zone, pike.entity.guid, 8.0) end, 8_000)
+
+      # Well on his way (`away?/3` reads the record, which holds the end of his walk from the first step).
+      {rx, _, rz} = @road
+
+      assert eventually(
+               fn ->
+                 {x, _, z} = now_at(zone, pike.entity.guid)
+                 :math.sqrt((x - rx) ** 2 + (z - rz) ** 2) > 8.0
+               end,
+               8_000
+             )
+
       act(zone, {:stop, @event, :reset})
       assert eventually(fn -> not away?(zone, pike.entity.guid, 1.0) end, 5_000)
       # And there he stays.
