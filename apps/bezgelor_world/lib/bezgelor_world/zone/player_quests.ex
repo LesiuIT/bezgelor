@@ -691,6 +691,51 @@ defmodule BezgelorWorld.Zone.PlayerQuests do
 
   defp collected_flight(_info, _owner, _item_id, _count, _packets), do: []
 
+  # The same flight for the virtual items a use counted (VirtualCollect, 32): the pile of Mudcrawler Bones of "Moodoo
+  # Voodoo" (6667) goes, and a gold orb flies from it to the player just after the tracker has moved
+  # (https://www.youtube.com/watch?v=RY8AU5eXZic&t=79). Only from a CollectableUnit (Creature2 CreationTypeEnum 8),
+  # as the pile is: the client flies the orb from no other unit. From another it can fly a model it finds for the
+  # virtual item, or a generic one (0x1403da850); sending nothing then is our choice. A hidden step's count stays unseen.
+  @collectable_unit 8
+  defp virtual_flights(%{guid: looter} = info, creature_id, owner, before)
+       when is_integer(owner) and owner > 0 and is_integer(looter) do
+    with [_ | _] = counted <- virtual_counted(before, log(info)),
+         {:ok, %{CreationTypeEnum: @collectable_unit}} <-
+           BezgelorData.Store.get_creature_full(creature_id) do
+      for {virtual_id, count} <- counted do
+        player(%ServerLootGrant{
+          owner_unit_id: owner,
+          looter_unit_id: looter,
+          item: %LootItem{
+            loot_unit_id: BezgelorWorld.WorldManager.generate_guid(:object),
+            type: :virtual_item,
+            item_id: virtual_id,
+            amount: count
+          }
+        })
+      end
+    else
+      _ -> []
+    end
+  end
+
+  defp virtual_flights(_info, _creature_id, _owner, _before), do: []
+
+  # What the shown VirtualCollect steps of the accepted quests gained between two logs, `{virtual item, pieces}`, once
+  # for an item.
+  defp virtual_counted(before, now) do
+    gained =
+      for {quest, info_q} <- accepted_quests(before),
+          %{objectives: counts} <- [Map.get(now.quests, quest.id)],
+          {%{type: 32} = o, index} <- Enum.with_index(info_q.objectives),
+          not Info.hidden?(o),
+          n = Enum.at(counts, index, 0) - Enum.at(quest.objectives, index, 0),
+          n > 0,
+          do: {o.data, n}
+
+    Enum.uniq_by(gained, &elem(&1, 0))
+  end
+
   @doc """
   The player interacted with a visible creature (NexusForever
   `ClientEntityInteractionHandler`: ActivateEntity, TalkTo, TalkToTargetGroup),
@@ -754,6 +799,7 @@ defmodule BezgelorWorld.Zone.PlayerQuests do
   def activated(info, creature_id, unit_guid \\ nil, checklist_bit \\ nil, owner \\ nil) do
     before = log(info)
     {info, out} = creature_event(info, {:activate, creature_id}, unit_guid, checklist_bit)
+    out = out ++ virtual_flights(info, creature_id, owner, before)
     {info, ordered} = ordered_activation(info, creature_id)
     {info, imbued} = complete_imbuements(info)
     # Collecting from a source is also a way to get its quest item: the
@@ -1038,7 +1084,7 @@ defmodule BezgelorWorld.Zone.PlayerQuests do
   end
 
   defp use_progress(creature_id) do
-    case ObjectiveRules.pieces(creature_id) do
+    case KillDrops.collected_pieces(creature_id) || ObjectiveRules.pieces(creature_id) do
       1 -> 1
       n -> {:pieces, n}
     end
@@ -1047,7 +1093,7 @@ defmodule BezgelorWorld.Zone.PlayerQuests do
   defp credit_unit(info, kind, creature_id, match?, unit_key, checklist_bit) do
     # A kill carries its creature: a dynamic kill objective weighs it by the creature's
     # rank, its XpMultiplier (`BezgelorWorld.Quest.KillCredit`); everything else counts it as 1, but for a used
-    # object that holds several of a virtual item (`ObjectiveRules.pieces/1`).
+    # object that holds several of a virtual item (`ObjectiveRules.pieces/1`, `KillDrops.collected_pieces/2`).
     progress = if kind == :kill, do: {:kill, creature_id}, else: use_progress(creature_id)
 
     result =

@@ -210,7 +210,14 @@ Within each area the most gameplay-relevant entries come first.
   creature weapons), designed (variants, mode and seat swaps).
 - **A cast blocked only by the global cooldown is queued** (one slot per
   channel) rather than rejected. NF rejects. Where: `spell/caster.ex`
-  `queue/4`. Status: NF deviation.
+  `queue/4`. Status: NF deviation. Not the ability whose own window (ClientSideInteraction) is open: its press is
+  refused ("You cannot do that yet") and does not come back; after the cooldown a press restarts the window
+  (`window_open?/2`, 2026-12-26, GitHub #2964). Basis (reference): both are in
+  [a recording](https://www.youtube.com/watch?v=RY8AU5eXZic&t=517) of "Moodoo Voodoo" (6667), where the refused press comes
+  0.4 s into the 1.5 s cooldown. **Our choice** (guess): the server refuses every such press that
+  reaches it. In a run on the code before this change the client refused most of them by itself and sent some; with it,
+  the client sends nearly every one, and each is answered with the same message. What retail's server did with one it
+  was sent is not known.
 - **A press of a spell whose cast bar is still running is refused**
   (SpellAlreadyCasting 0x0D to the client's object for the press; a
   continuous-casting resend without one is ignored) and the cast goes on:
@@ -9869,7 +9876,7 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
     Raucous Razortail 9766 (5 of 8 from 5, at 173 s), Seismic Disruption 13725 (2 of 12 from 2,
     https://www.youtube.com/watch?v=J6nSoJ-Dwog&t=1444) and Fragments are Better than Nothing 10386 (one at each of 7
     kills, https://www.youtube.com/watch?v=jcd16h1UZfw&t=130 and https://www.youtube.com/watch?v=dLfSKeKixrU&t=81).
-  - *Rows of their own:* twenty-one steps have amounts per kill of their own (`designed_virtual_kill_drops.json`): seventeen after
+  - *Rows of their own:* twenty-two steps have amounts per kill of their own (`designed_virtual_kill_drops.json`): eighteen after
     their recordings, 13744, 14171, 14277 and 16322 after the other faction's step on the same units. "Xenophobia" (14538,
     one a kill) was read after the fit and is not among its twenty steps. The `basis` of a row gives the
     readings, or names the step it copies.
@@ -9905,6 +9912,17 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   92 %: four, four and five pieces. **Our choice** (guess): four or five, as likely. The Skeech of the step keep the
   general draw. A crate is used up for the player who used it, as any quest unit. Where: `used` in
   `designed_virtual_kill_drops.json`, `BezgelorWorld.Quest.KillDrops.use_bag/3`, `Zone.PlayerQuests.use_drops/3`.
+- **The Mudcrawler Bones of "Moodoo Voodoo"** (6667, objective 10482; 2026-12-26, GitHub #2964). A pile (30959) counts
+  one to three bones as its bar ends, and a kill leaves one or two to pick up. Basis (reference): two recordings, whose
+  tracker counts to 20; the step of our client asks for 16. [The first](https://www.youtube.com/watch?v=RY8AU5eXZic&t=30) has six piles of 2, 3, 3, 1, 2 and 2,
+  a Garr of 2, four of 1 and a last one with one bone still missing; [the second](https://www.youtube.com/watch?v=fZus69NxEDw&t=18), of the beta, three piles of 3,
+  1 and 2 and three pairs of Bonecallers of 4, 4 and 3. **Our choice** (guess): every number of a range is as likely.
+  Where: `collected` and `amount` in `designed_virtual_kill_drops.json`, `BezgelorWorld.Quest.KillDrops`.
+- **A collected object's virtual item flies to the player** (2026-12-26, GitHub #2964): a gold orb, as the pile goes and
+  just after the tracker has moved. Basis: both recordings above for this quest (reference); for the other steps derived
+  from the client, which flies the orb only from a CollectableUnit (Creature2 CreationTypeEnum 8;
+  `collected_flight/5`). **Our choice** (guess): nothing is sent from other units. Where:
+  `Zone.PlayerQuests` `virtual_flights/4`.
 - **Marauder pieces dropped as loot** (2026-12-05, 10587 and 10592; all four pieces since 2026-12-23, #2962). The
   Pantaloons (VirtualCollect 21444 and 21460, VirtualItem 1227), the Gloves (21457 and 21463, 1226), the Boots (21458
   and 21462, 1228) and the Jacket (21459 and 21461, 1223) are steps with no TargetGroup; the Clothesline (75495,
