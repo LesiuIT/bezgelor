@@ -29,7 +29,9 @@ defmodule BezgelorWorld.Quest.StepForms do
   instance map is not the open world, and an area the map does not have there counts only at the step's
   own markers: a stale report of the glade is not the place. A form already on stays on over such ground
   (`wanted/3`): the map has a hole of 32 m in the glade itself, beside the first Dig Spot. On a server
-  without the map's file (they are optional) the area is the one the client reports (`area/2`). `wanted/1`
+  without the map's file (they are optional) the area is the one the client reports (`area/2`). There a
+  teleport inside the world to a place that names its zone (a recall, `/stuck`) leaves the zone process with
+  the area from before it, so the form is late until the client reports another one: a known gap. `wanted/1`
   stays the log's alone, for a caller with no place to give.
 
   The form is put on without the 2 s cast 36424 has (designed): movement interrupts that one, and a
