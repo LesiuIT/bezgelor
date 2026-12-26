@@ -697,6 +697,8 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     seed(@player)
     player = enter_lab(zone, @player, connection())
     assert_event_started()
+    # The first check sets up the fights; nobody is at a decanter before it.
+    trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
     to_step(zone, player, 1777)
     {world, instance} = zone
 
@@ -2374,7 +2376,19 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
       })
     end
 
-    actors = [@drusera, @avatar, 48_370, 51_159, 48_973, 48_974, 48_979, 48_980, 48_983]
+    actors = [
+      @drusera,
+      @apparition,
+      @avatar,
+      48_370,
+      51_159,
+      48_973,
+      48_974,
+      48_979,
+      48_980,
+      48_983
+    ]
+
     screens = [56_436, 56_440, 56_444, 56_445]
 
     groups = [
