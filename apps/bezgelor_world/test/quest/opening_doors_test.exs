@@ -1158,6 +1158,7 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
 
     # Simply returning to the lab is not the escape and awards nothing.
     player = through_pad(zone, player, conn, "out", @lab_pad, quest)
+
     # (first of all: 250 ms later the lanes are laid out, and the zone keeps its last 100 actions only)
     assert_action(zone, {:apply_aura, ^player, 72_924})
     assert_event_started()
@@ -1368,12 +1369,21 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
   end
 
   defp enter_lab(zone, id, conn, quest \\ @quest) do
-    enter(zone, conn,
-      id: id,
-      position: position(@arrival),
-      health: 100_000,
-      character: %{faction_id: @factions[quest], level: 24}
-    )
+    guid =
+      enter(zone, conn,
+        id: id,
+        position: position(@arrival),
+        character: %{faction_id: @factions[quest], level: 24}
+      )
+
+    sturdy(zone, guid)
+  end
+
+  # The zone gives a player who enters the health of the class and level. Next to a construct that can last less than a
+  # slow run takes, and the wave leaves with its last fighter.
+  defp sturdy(zone, guid) do
+    :ok = Instance.update_entity(zone, guid, &%{&1 | health: 100_000, max_health: 100_000})
+    guid
   end
 
   defp other_player_relay do
@@ -1382,12 +1392,14 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
   end
 
   defp reconnect(zone, saved, conn, quest) do
-    enter(zone, conn,
-      id: @player,
-      position: saved.position,
-      health: saved.health,
-      character: %{faction_id: @factions[quest], level: 24}
-    )
+    guid =
+      enter(zone, conn,
+        id: @player,
+        position: saved.position,
+        character: %{faction_id: @factions[quest], level: 24}
+      )
+
+    sturdy(zone, guid)
   end
 
   defp drain do
@@ -2226,7 +2238,7 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     entity = %{entity | guid: guid, position: landing}
     assert :ok = Instance.enter(zone, entity, character, conn, cooldowns)
     Instance.zone_entered(zone, guid, subzone)
-    guid
+    sturdy(zone, guid)
   end
 
   defp find_actor(zone, creature_id, location, viewer \\ nil) do
