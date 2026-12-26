@@ -1557,6 +1557,7 @@ defmodule BezgelorWorld.Zone.Creatures do
         into: players do
       {guid,
        %{
+         owner: pet.spawn_def.pet.owner,
          position: CreatureCombat.current_position(pet, now),
          hit_radius: 1.0,
          faction: pet.spawn_def.faction1,
