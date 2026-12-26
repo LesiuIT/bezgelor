@@ -4254,7 +4254,7 @@ Within each area the most gameplay-relevant entries come first.
   cast (reports 551, 1058, 1448). A designed list gives each one its
   spell, its reach (ground distance plus the player's hit radius, at most 3 m up
   or down) and the least time between casts. The spell is the unit's recorded
-  ability, but for the Strainpod's, the Strain Mine's, the Land Mine's and the Sunderstone mine's; the client tables do not say when a unit casts it.
+  ability, but for the Strainpod's, the Strain Mine's, the Land Mine's, the Sunderstone mine's and the Soulrot Canister's; the client tables do not say when a unit casts it.
 
   | Hazard (Creature2) | Spell4 | Reach | Every |
   |---|---|---|---|
@@ -4270,9 +4270,10 @@ Within each area the most gameplay-relevant entries come first.
   | Strainpod, Vitara's Refuge (39170) | 42183 | 1.5 m | 10 s |
   | Land Mine, the Volatile Field (34807) | 39279 | 5 m | 10 s |
   | Sunderstone Proximity Mine (23151) | 72840, then 29856 | 0.5 m | 10 s |
+  | Soulrot Canister, Kel Ulgar (38434) | 69079 | 5 m | 0.5 s |
 
   Reach follows the spell's telegraph radius where it has one; the rest, and
-  every period, are ours. The Snap Trap springs at 0.5 m (its model's size: Creature2ModelInfo hitRadius 1.0 at
+  every period but the Soulrot Canister's (the tickTime of its Damage row), are ours. The Snap Trap springs at 0.5 m (its model's size: Creature2ModelInfo hitRadius 1.0 at
   modelScale 0.5; 1.5 m before, so with the player's hit radius it caught players 2.5 m from its middle) and puts the
   player it catches onto it, whose spell then holds them for 5 s (GitHub #1527, a player report). No client row moves
   the player, so both are ours, and so is that it takes only a player within 1 m of its own height (3 m for the other
@@ -4322,6 +4323,37 @@ Within each area the most gameplay-relevant entries come first.
   kept: a blast does not fail the challenge 236, whose text asks for no damage from one. The Exile Mine (24251) has no trigger: one would also
   catch the player disarming it. Where: `Zone.Hazards`; checked by
   `test/bezgelor_world/zone/hazards_test.exs`. Status: designed.
+
+- **The Soulrot Canisters stand in their mist** ("Soulrot Survivor" 7907, Wilderrun, GitHub #3644). A retail recording
+  (https://www.youtube.com/watch?v=TgZX9iYvPZw&t=1641) shows a red 5 m circle and purple mist round every canister (38434), for
+  as long as it stands, and no interaction prompt: the Lopp Grenade (69084, 12 m) is on the quest tracker with the T key. The
+  circle is Spell4 69079 "Q7907 - Damage Aura" (base name "Soulrot Mist", TelegraphDamage 10876, never ending). No table
+  gives a unit its standing aura: `BezgelorData.StandingAuras` names the pair, which the canister's archived page
+  lists (https://datacube.nexus/#/creatures/12580). The aura comes with the unit's ServerEntityCreate as a cast that is never finished (`CreatureView.standing_aura_packets/1`), so whoever comes
+  later sees it too. Its Damage row (0.2 of the target's maximum health, tickTime 500 ms) strikes the players in
+  the circle, and the units there that a player owns (a pet), the ten closest at most, at each tick; other units are spared (ours: what
+  retail's mist did to them is not known), and so is a player who does not see the canister or is still loading, or who is more
+  than 3 m above or below it, as with the mines (`Zone.Hazards`, `standing: true`; `Spell.Caster`, `aura_tick_of`). A tick takes
+  its entry off the units it struck again (ServerSpellBuffRemove): the row lasts until removed (flag 0x2) and the aura's cast
+  has no ServerSpellFinish. The recording shows nobody
+  standing in it, so the amount is the table's alone. Who wakes up from death is spared by mists and by the mines with a respite
+  for 5 s (ours, `@wake_respite_ms` in `Zone.Instance`): Wake Here wakes a player where they fell. Status: reference (circle, mist, pair), derived (damage), designed (who is struck).
+- **A unit whose quest spell takes it away stays until then for the player who hit it** (GitHub #3644). A quest spell's hit
+  can take a used-up unit out of that player's view at once; a spell with a delayed DespawnUnit row on its primary target
+  does it itself, for everybody, after the row's delay: the Soulrot Canister goes 1.2 s after the throw, in the blast, as in
+  the recording above (&t=1763). Nine SpellSuccess steps name such a spell (69084, 30840, 35436, 36071, 42735, 43461 twice,
+  45764, 47442). Where: `Zone.Instance` `takes_target_away?/1`. Status: reference (7907), derived (the others).
+- **A quest ability pressed at a unit names that unit as its primary target** (GitHub #3644). A player's own cast names the
+  player (NexusForever's rule); the client flies a spell's missiles of `targetFlags` 0x2 to the primary target and plays the
+  target visuals on it, so the grenade of "Soulrot Survivor" (69084) went up over the thrower and burst nowhere. For an
+  ability of the quest tracker (ClientCastObjectiveAbility) whose spell's target mechanic is a unit (Spell4TargetMechanics
+  targetType 1) the unit it was pressed at is named: 81 quest steps, 45 of them with such a missile. Basis: a retail recording
+  (https://www.youtube.com/watch?v=TgZX9iYvPZw&t=1764) shows the flight and the blast; the client's code (0x140545760,
+  0x140541130, and 0x140543630 with 0x140543460 for the wait until the missile lands). A unit that a player's spell takes away
+  is listed in the ServerSpellGo with that DespawnUnit row, for the client plays target visuals only on a unit the Go lists.
+  An item of the quest tracker pressed at a unit names it as well (eight spells, five with such a missile), and a circle the
+  client draws on the target lies round that unit (the Sticky Grenade of path mission 867, 29855: 5 m).
+  Where: `Spell.Caster` `ability_aim/2`, `aimed_at/2`, `with_leaving/4`. Status: reference (69084), derived (the others).
 
 - **Breath under water.** Swimmers lose breath, an empty meter hurts, and the
   meter refills at the surface (`Zone.Breath`, `BezgelorCore.Breath`; research:
@@ -10877,7 +10909,8 @@ Incorruptible 657, whose Bio-Phage Illusions come with the Bio-Phage effect.
   quest) gets a spawn there too, beside the one at the quest's own location; the two are hundreds of metres
   apart. "Soulrot Survivor" (7907): Adventurer Kiyai at the Ulgar Skybridge in Kel Ulgar (WorldLocation2
   30729, prerequisite 15671: 7904 completed, 7909 not achieved or completed), where the completion text
-  sends the player; also 5610 and 5726. An alternate with no prerequisite is left out: those are mostly the
+  sends the player (a retail recording shows her and Shinequester Andro there, each in a cardboard box, Creature2 40511,
+  `designed_scenery.json`, GitHub #3644); also 5610 and 5726. An alternate with no prerequisite is left out: those are mostly the
   places of an NPC's quest-state copies, which have gates of their own. Basis: the client tables (derived);
   that the copy is always shown rather than only while the prerequisite holds is designed. Status: designed.
 - **Drusera stands in both camps at Hope's Dare** (GitHub #2770). "Every Defiler Has Its Day" is a pair of twin dailies,
