@@ -26027,6 +26027,25 @@ Eldan Teleporters (`docs/research/2026-10-14-exo-lab-teleporters.md`). Where:
   - **Trigger.** 2.5 m round the rune (a guess): the runes of one island stand 10 to 17 m apart and 5 to 8 m from its middle.
   - In-game check: `/c teleport coordinates 2466.7 -726.3 -3274.6 51`, run along a rune's arrow and over the rune.
 
+## What Goes Up...: the leap from Scourwind Peak (7414, 2026-12-26)
+
+Source, a recording of the live game: Kirsti, "Let's Play WildStar [Part 118]" (2015-06-07),
+https://www.youtube.com/watch?v=Ck4NUoXCSH4&t=508 . Times count from the accept (8:49.9), those of the ride from the step being
+done (9:16.5), read at 4 to 12 frames a second. Where: `BezgelorWorld.Scripts.WhatGoesUp`, `BezgelorWorld.VehicleRoutes.taken_in_air/2`,
+`tools/vehicle_routes/generate.py`. Test: `test/quest/what_goes_up_test.exs`.
+
+| Value | Ours | Provenance | Basis |
+|---|---|---|---|
+| What carries the player | Creature2 58809 "Freefall - Q7414", UnitVehicle 537, one passenger | `reference` | Its name and type (a Taxi); the white whirl round the player on the recording |
+| Its way | Spline2 20031, by its nodes' own times, 25.6 s | `derived` | It starts 9.9 m beside and 22.6 m under the step's marker (WorldLocation2 28774) and ends 5.2 m from the receiver's (28766); nothing else uses it. The recording's ride takes 25.4 to 26.5 s |
+| Where a fall is caught | within 46.1 m of the marker, from -414.0 (the height the spline starts at) down to -600 | `guess` | The recording's player passes the marker on a mount and is caught about a second later. The radius is the client's own for the top of the peak (28176); the desert under it lies at -640 to -665 |
+| Who is caught | who has the step open | `guess` | No recording shows another leap. Everybody else falls as from any height |
+| The rider's end | off 0.5 s after the end of the spline, the whirl gone with it | `reference` | 9:43.2 and 9:43.5. Every other quest vehicle stays parked for 3 s |
+| Whirlygig's way | to the rock (1826.9, 3158.9), to the edge (1805.5, 3147.2), the leap to (1800.0, 3147.0) | `derived` | The nodes of Spline2 12991; the archive saw him at (1826, 3158), (1828, 3159) and (1822, 3156): https://datacube.nexus/#/creatures/10002 |
+| His times | line 396785 at 0.2 s, runs at 0.8, on the rock 3.3 to 4.0, line 396786 at 5.9, arms from 6.3, leaps at 8.7, gone at 10.9 | `reference`; when he leaves the rock and reaches the edge is out of the picture (3.7 to 5.1 s and 5.9 to 6.9 s) | The recording |
+| Whose leap it is | a copy for each player; the giver is out of that player's view until they have leapt or dropped the quest | `guess` | The recording has one player. With one Whirlygig for all, the next player would wait for him |
+| His body (43062) | beside his head in Area 77 | `reference` the unit, `derived` its place | The recording at 9:42.7 and 9:46; the client's gate 17008 shows both to who has leapt |
+
 ## A crowd-control state on the unit a player used
 
 - **A CCState row on the primary target (Spell4Effects `targetFlags` 2) of a creature's own activate spell lands on the

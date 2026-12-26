@@ -251,6 +251,9 @@ defmodule BezgelorWorld.Script.Actions do
       off it alive and stay in the zone, but for a taxi or a seat in a world vehicle (a remote-controlled probe,
       `Quest.RemoteProbes`); `at: {x, y, z}` starts the ride there. `{:dismount, player, wreck: true}` leaves the vehicle behind as it dies, with its model's
       death, and takes the wreck away some seconds later (a Flank Tank that blows up, `Zone.Mounts.dismount/2`)
+    * `{:ride_route, player, creature_id}` - a vehicle takes the player in the air and flies its route with them
+      (`BezgelorWorld.VehicleRoutes.taken_in_air/2`, a `taken_in_air` record of `vehicle_routes.json`); off a mount
+      first. Nothing for one who is dead, flying or in a vehicle already
     * `{:quest_push, player, quest_id}` - start a quest for the player with no
       quest giver (its prerequisites are checked): tutorial steps
     * `{:quest_finish, player, quest_id}` - complete an Achieved quest with its
@@ -397,7 +400,7 @@ defmodule BezgelorWorld.Script.Actions do
             public_event set_phase world_phase timer cancel_timer cancel_timers signal packet log
             path_mission finish keep_used companion dismiss_companion start_script quest_push quest_finish tutorial match lua_event remove_aura visual visual_effect creation_effects_end fade fade_end leave_instance screen_effect screen_effect_end visual_effect_end pvp hurt push
             set_max_health set_damage_scale talking_head use_unit spent give_item give_credits mail stand_state keep_stand_state keep_scale
-            award touch settle pose face turn mount dismount halt_platform launch_platform residence_keeps)a
+            award touch settle pose face turn mount dismount ride_route halt_platform launch_platform residence_keeps)a
 
   @doc "Every action verb."
   def verbs, do: @verbs

@@ -3616,6 +3616,31 @@
    "provenance": "derived"
   },
   {
+   "world_id": 1061,
+   "creature_id": 43062,
+   "entity_type": 10,
+   "position": [
+    1667.3,
+    -818.6,
+    2915.0
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "area_id": 427,
+   "display_info": 21366,
+   "faction1": 219,
+   "faction2": 219,
+   "level": 45,
+   "respawn_time_ms": 0,
+   "quest_id": 7414,
+   "role": "scenery",
+   "basis": "Whirlygig's body (\"Malgrave - 2 - Flavor - Whirlygig's Body\") beside his head (43061, the receiver of 7414 at WorldLocation2 28766), as a recording of the retail quest shows it on the ground of Area 77; its place and facing were read from the recording's frames against ours. The client's own gate (Prerequisite 17008: 7414 achieved or completed) shows both",
+   "provenance": "derived"
+  },
+  {
    "world_id": 51,
    "creature_id": 33564,
    "entity_type": 0,
