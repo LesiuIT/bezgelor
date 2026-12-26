@@ -6855,6 +6855,7 @@ defmodule BezgelorWorld.Spell.Caster do
                   opts,
                   acc
                 )
+                |> random_proxy_waits(effect, effect_id, spell4)
                 |> closing_row(closing_ms, t, caster_unit, spell4, params[:cast_id]),
                 timing,
                 t,
@@ -7891,6 +7892,22 @@ defmodule BezgelorWorld.Spell.Caster do
   # other creatures cast it at once.
   defp proxy_delay(effect, spell4),
     do: max((Map.get(effect, :delayTime) || 0) - effect_delay(spell4), 0)
+
+  # A ProxyRandomExclusive row's own delayTime is waited for as a Proxy's is: "Recommended Doses" (8062, 7757) takes
+  # the gun in hand at once and shoots 500 ms later (41093, 69507; recordings of both).
+  @effect_proxy_random_exclusive 0x60
+  defp random_proxy_waits({targets, actions, proxies}, %{effectType: @effect_proxy_random_exclusive} = effect, id, spell4) do
+    ms = proxy_delay(effect, spell4)
+
+    proxies =
+      if ms > 0,
+        do: Enum.map(proxies, &if(&1[:proxy_effect_id] == id, do: Map.put(&1, :proxy_delay_ms, ms), else: &1)),
+        else: proxies
+
+    {targets, actions, proxies}
+  end
+
+  defp random_proxy_waits(result, _effect, _effect_id, _spell4), do: result
 
   # The flight of the missile a player's Proxy row waits for (`HitTiming.proxy_timing/3`), to where the row lands: the
   # Mortar Strike's blast comes as the shell does. Not waited for (docs/design/designed-values.md, "A missile's
