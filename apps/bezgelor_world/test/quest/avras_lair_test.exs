@@ -314,6 +314,25 @@ defmodule BezgelorWorld.Quest.AvrasLairTest do
       assert eventually(fn -> spawned(ctx.zone, guid) == [] end, 3_000)
     end
 
+    test "a save with one agent's step open, in the lair: her last line does it with her own",
+         ctx do
+      # (saved with two agents done and the quest of the third completed)
+      MemoryStore.save_quest(ctx.id, completed(5054))
+      guid = in_lair(ctx, [1, 1, 0, 0, 0, 0])
+      talk(ctx.zone, guid)
+      fire(ctx.zone, {:met, guid}, nil)
+      assert eventually(fn -> objectives(ctx.id) == [1, 1, 1, 1, 0, 0] end, 3_000)
+    end
+
+    test "one who met no agent has nothing done by her", ctx do
+      guid = in_lair(ctx, [0, 0, 0, 0, 0, 0])
+      talk(ctx.zone, guid)
+      fire(ctx.zone, {:met, guid}, nil)
+      Process.sleep(300)
+      assert objectives(ctx.id) == [0, 0, 0, 0, 0, 0]
+      assert script_errors(ctx.zone) == []
+    end
+
     test "5112: Boyd's Yes does his step and takes the player to the Avra who takes the quest in",
          ctx do
       MemoryStore.save_quest(ctx.id, %{

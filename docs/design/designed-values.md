@@ -6674,7 +6674,8 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
     table, at 3.4 m/s; her way to the player's side, read by eye from the frames. Her speeches for the two other hubs,
     taken for each by their words (the Freebots; Vikmos and the flowers of 5054). The blow for the player of 5112: the
     same prompt of the same agent.
-  - `guess`: a Yes to any agent does the step that is open. The blow is Spell4 35622, an unarmed strike by its name.
+  - `guess`: a Yes to any agent does the step that is open, and so does Avra's last line for a player who logged out in
+    the lair with one agent's step open and another's done. The blow is Spell4 35622, an unarmed strike by its name.
     Avra begins at 8 m and walks to the player's side at 2.4 m/s. Her other two speeches have the times of Thermock
     Hold's; the one of Locus Dawn ends with Thermock Hold's farewell, and the order of the lines of Snowfade Grounds
     is ours. A move that no change of zone confirms is looked at after 12 s on the way in and 4 s on the way out.

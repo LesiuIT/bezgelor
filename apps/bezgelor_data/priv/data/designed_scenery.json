@@ -3500,7 +3500,7 @@
    "respawn_time_ms": 60000,
    "quest_id": 0,
    "role": "exit",
-   "basis": "Exit Guide ('Exit Guide - Inside Avra's Lair'), who asks 'Would you like to leave Avra's Lair?' (Spell4 32349) of a player with Escape from Junction Snowshadow (5112) completed (its own gate, prerequisite 12212). Jabbithole's users saw her at (4459, -1183), in the corridor between Avra's hall and the entrance; the height is that of the captured guards there (22014 at -1066.7) and she looks towards the hall: derived.",
+   "basis": "Exit Guide ('Exit Guide - Inside Avra's Lair'), who asks a player to leave the lair (Spell4 32349, text 235532): one with Escape from Junction Snowshadow (5112) completed (its own gate, prerequisite 12212). Jabbithole's users saw her at (4459, -1183), in the corridor between Avra's hall and the entrance; the height is that of the captured guards there (22014 at -1066.7) and she looks towards the hall: derived.",
    "provenance": "derived",
    "keep_height": true
   },
@@ -3959,7 +3959,7 @@
    "respawn_time_ms": 0,
    "quest_id": 0,
    "role": "scenery",
-   "basis": "The cage ('Scary Cage - Avra's Lair Flavor') in the first hall of Avra's Lair (GitHub #3576): the recording (https://www.youtube.com/watch?v=hVUE_kVAb2I&t=53, also at 0:45) shows one on the hall's south side with a guard at each side of it, the two Jabbithole's users saw at (4524, -1171) and (4528, -1171). Placed by eye from those two views. The client has seven captives and paths for them in the hall, but nothing says which walks which and the recording does not show them: left out.",
+   "basis": "The cage ('Scary Cage - Avra's Lair Flavor') in the first hall of Avra's Lair (GitHub #3576): the recording (https://www.youtube.com/watch?v=hVUE_kVAb2I&t=53, also at 0:45) shows one on the hall's south side with a guard at each side of it, the two Jabbithole's users saw at (4524, -1171) and (4528, -1171). Placed by eye from those two views. The hall's seven captives are entries of their own.",
    "provenance": "derived",
    "keep_height": true
   },

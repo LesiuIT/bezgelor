@@ -315,8 +315,16 @@ defmodule BezgelorWorld.Scripts.AvrasLair do
 
   def on_timer({:walk, guid, _ms}, to, _ctx), do: [{:move_to, {:spawned, tag(guid)}, to, @pace}]
 
-  def on_timer({:met, guid}, _data, ctx),
-    do: heard(ctx, guid, [{:advance_objective, guid, elem(@meet, 0), 1}])
+  # A player who logged out in the lair with one agent's step still open hears her too: one agent is enough, so that step is
+  # done with hers, which waits for it. One who met no agent has none done by her.
+  def on_timer({:met, guid}, _data, ctx) do
+    agents =
+      if Enum.any?(@agent_steps, &done?(ctx, guid, &1)),
+        do: Enum.filter(@agent_steps, &open?(ctx, guid, &1)),
+        else: []
+
+    heard(ctx, guid, for({id, _} <- agents ++ [@meet], do: {:advance_objective, guid, id, 1}))
+  end
 
   def on_timer(_name, _data, _ctx), do: :ok
 
