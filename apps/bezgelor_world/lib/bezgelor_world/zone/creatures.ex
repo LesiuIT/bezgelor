@@ -3167,7 +3167,8 @@ defmodule BezgelorWorld.Zone.Creatures do
           spawn_def:
             spawn_def
             |> Map.put(:vendor, vendor?(creature_id))
-            |> BezgelorWorld.Zone.SceneProps.mark(creature_id),
+            |> BezgelorWorld.Zone.SceneProps.mark(creature_id)
+            |> mark_flight(),
           world_id: world_id
         }
 
@@ -3201,7 +3202,15 @@ defmodule BezgelorWorld.Zone.Creatures do
     spawn_def
     |> Map.put(:vendor, vendor?(creature_id))
     |> BezgelorWorld.Zone.SceneProps.mark(creature_id)
+    |> mark_flight()
   end
+
+  # The two Crimson Attackships of Galeras (20431, "Q4761 - Crimson Attack Ship - Galeras - Flavor") fly a round of
+  # several kilometres in 32 s, past players who are never near its start: they are under way from the zone's load on (a
+  # creature far from every player sleeps, `Zone.CreatureActivity`; `patrol_opts/4`) and seen from afar (`far_view`).
+  @round_flights [20_431]
+  defp mark_flight(%{creature_id: id} = spawn_def) when id in @round_flights, do: Map.put(spawn_def, :far_view, true)
+  defp mark_flight(spawn_def), do: spawn_def
 
   # The facing a spawn was captured with (NexusForever creature.Rotation: yaw,
   # pitch, roll in radians; yaw first), as the entity's rotation. It is what
@@ -3358,6 +3367,20 @@ defmodule BezgelorWorld.Zone.Creatures do
        )
        when spline_id in [7168, 7169] do
     table_spline_opts(spline_id, position, mode, speed)
+  end
+
+  # A round flight (`mark_flight/1`) goes along its captured route for the same reason, and is under way at once.
+  defp patrol_opts(
+         %{creature_id: id, spline_config: %{spline_id: spline_id, mode: mode, speed: speed}},
+         _world_id,
+         position,
+         _walk
+       )
+       when id in @round_flights do
+    case table_spline_opts(spline_id, position, mode, speed) do
+      [] -> []
+      opts -> [{:patrol_started_at, System.monotonic_time(:millisecond)} | opts]
+    end
   end
 
   defp patrol_opts(spawn_def, world_id, position, walk) do

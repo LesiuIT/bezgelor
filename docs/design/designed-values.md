@@ -6593,6 +6593,20 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   the scene is played by the player's own copy of her, which
   stands in the place of the world's from the accept on (a change at the talk showed as a fade); the world's Nanci stays out of the view of a player who has done
   the step, until the quest is dropped. Status: reference (lines, order, times), derived (units and spell), designed (the rest).
+- **"Anti-Air Support": the strike, the console and the cannon** (2026-12-26, 4761 and step 6575 of 4759, #2572, report
+  3109). Two recordings of the live game (youtube 9thTkJVQ2wQ, 2016, 3:00 to 3:26; YF28O2IInvY, 10:54 to 11:23, read at an eighth
+  of a second) show it, and `Scripts.AntiAirSupport` runs it. The strike: Spell4 38231 "Q4759 - Crimson Legion Mortar" (a circle of
+  10 m, 3,265 ms) on Daniel Bronson as the player comes up the ramp; at the hit an Exile Sniper says "INCOMING!" (text 165401) and the
+  step is done. The console: the panel "Anti-air cannon online. Acquiring targets." (184383, 5 s) with the use, the hidden step 7821 and
+  with it the quest 2,000 ms later (it was done with the use), where the cannon 21012 gives way to 22308 by their own gates. The
+  cannon: Spell4 28712 "Q4761 - Flak" six times, 1,000 ms apart, at each pass of an attackship 20431, the first 200 ms after the
+  ship's spline (5845, 5846) passes its node with `eventId` 1; that the event is the start of the fire is worked out from the time of a
+  ship's nearest pass on the recording. The ship burns for 8 s from the same moment (VisualEffect 11606 to 11608) and shows a burst with
+  each shot (10973): no spell of the last client names these rows, but they have the quest's prerequisite 6820, as the muzzle
+  animation does. Ours: the strike starts within 12 m of Bronson; one shell at a time, for everybody who comes while it falls; who is dead at the
+  hit has to come again; a talk with him still does the step; the sniper is the nearest within 40 m; the cannon rests while
+  nobody within 400 m of it has done the quest; of the two "After" rows (21013, 22308) the second stands there. Status: reference (what happens,
+  the times, the text), derived (units, spells, effects, the spline event), designed (the rest).
 - **Mayor Crofton's call at the Target Dummies** (2026-12-23, 4926, step 6961). "See those target dummies? ..." (text 176731)
   plays on both recordings of the quest (youtube p02b2-jlGXQ, 1:08.75; ZL_MSI7oq0Q, about 4:55), as the player passes the
   first pile (Creature2 20228, which gives "Target This" 4758). No CommunicatorMessages row has the text, so retail's script

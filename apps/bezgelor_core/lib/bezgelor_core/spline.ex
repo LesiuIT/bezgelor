@@ -192,6 +192,22 @@ defmodule BezgelorCore.Spline do
   end
 
   @doc """
+  Milliseconds from `elapsed_ms` until a unit that goes round the spline (mode 2, Cyclic) next comes to its travelled
+  point `index` (0 the first; the table's first and last nodes are control points). `nil` in any other mode, or
+  without such a point.
+  """
+  @spec next_pass_ms(t(), non_neg_integer(), number()) :: non_neg_integer() | nil
+  def next_pass_ms(%__MODULE__{mode: 2, arrive: arrive, cycle_ms: cycle_ms}, index, elapsed_ms)
+      when is_integer(index) and index >= 0 do
+    case Enum.at(arrive, index) do
+      nil -> nil
+      at -> round(fmod(at * cycle_ms - elapsed_ms, cycle_ms))
+    end
+  end
+
+  def next_pass_ms(%__MODULE__{}, _index, _elapsed_ms), do: nil
+
+  @doc """
   Map the client time parameter to an offset along the travelled section
   (0.0 first point .. 1.0 last point) for the spline's mode.
   """
