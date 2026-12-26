@@ -4289,7 +4289,8 @@ Within each area the most gameplay-relevant entries come first.
   (for the two), designed (for every creature).
 - **One rare at a time (2026-12-23):** the archive that Farside, the Northern Wastes, Star-Comm Basin and the Crimson
   Badlands come from keeps the places where a creature was seen, without a time, and the importer puts one unit for each:
-  Bugwit stood 22 times over. 28 rares and 18 quest bosses (`single_units.json`) are one unit each. A rare stands at one
+  Bugwit stood 22 times over. 28 rares and 18 quest bosses (`single_units.json`) are one unit each (Rotter the Undying
+  was so already; its entry sets the 60 s). A rare stands at one
   of its places, drawn when a zone loads, and comes back after a kill at another one, not at one with a player within
   15 m (the furthest a creature notices a player) while another is free, the old one included. Its time is its rank's as
   before: 45-75 s for the weakest, 90-150 s, 4-6 minutes for group targets. A quest boss stands at the place closest to
