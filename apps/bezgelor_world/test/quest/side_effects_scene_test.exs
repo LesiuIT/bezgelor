@@ -83,6 +83,9 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
       for creature <- unquote(specialists), do: assert(near(zone, creature, 80.0) == [])
       refute_packet(:server_experience_gained)
 
+      # The lightning was kept on him, and is over with him.
+      assert_action(zone, {:timer, :lightning, 3_500}, 2_000)
+      assert_action(zone, {:cancel_timer, :lightning}, 2_000)
       assert_action(zone, {:timer, :return, 60_000}, 2_000)
 
       # He is back, to be fought, and only once.
@@ -168,7 +171,8 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
 
     for {text_id, page} <- Enum.zip(@pages, creatures_of(zone, 48_498, @place, 60.0)) do
       Instance.activate_unit(zone, guid, page.entity.guid)
-      assert panel_text(5_000) == text_id
+      # In the window below the character (type 3), for 6 s.
+      assert panel(5_000) == {text_id, 3, 6_000}
     end
 
     assert [0, 0, 4, _] = objectives(id, 8076)
@@ -252,12 +256,18 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
     end
   end
 
-  # The text of the next story panel (ServerStoryPanelCustomShow starts with the LocalizedText).
-  defp panel_text(ms) do
+  # The next story panel: its text, type and time (ServerStoryPanelCustomShow: the LocalizedText and a random line 32 bits
+  # each, 8 bits for the number of actors, a sound, the type, the time).
+  defp panel(ms) do
     receive do
       {:sent, :server_story_panel_custom_show, data, _verdict} ->
-        {:ok, text_id, _} = PacketReader.read_bits(PacketReader.new(data), 32)
-        text_id
+        {[text_id, _line, 0, _sound, type, duration], _} =
+          Enum.map_reduce([32, 32, 8, 32, 32, 32], PacketReader.new(data), fn bits, r ->
+            {:ok, value, r} = PacketReader.read_bits(r, bits)
+            {value, r}
+          end)
+
+        {text_id, type, duration}
     after
       ms -> nil
     end

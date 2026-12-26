@@ -19,7 +19,7 @@ defmodule BezgelorWorld.Scripts.SideEffects do
     * **Whose they are**: each faction has its own two (Creature2 `prerequisiteIdVisibility`, Prerequisites 18
       and 19), so those of the factions
       that beat him come, hidden from the players of the other one.
-    * **A page** shows its text in the small window and in the chat ([Datachron]), by how many the player has read.
+    * **A page** shows its text in a window below the character and in the chat ([Datachron]), by how many the player has read.
 
   Designed (docs/design/designed-values.md, "Researcher Anton gives up"): when he is back (`return_ms/0`), and that a player
   who is not in the zone at the hand-over fights him again for it.
@@ -54,8 +54,8 @@ defmodule BezgelorWorld.Scripts.SideEffects do
   @from {2108.071533, -763.819519, -4341.819824}
   @run_speed 7.0
   # How far from him they stop, and how far apart they set out (m).
-  @man_stops 2.0
-  @woman_stops 5.0
+  @man_stops 1.0
+  @woman_stops 2.6
   @apart 2.0
 
   @please 560_160
@@ -67,7 +67,7 @@ defmodule BezgelorWorld.Scripts.SideEffects do
   @kneel_ms 2_000
   @call_ms 4_000
   # From the man's last step to his first words, and after these.
-  @speak_ms 750
+  @speak_ms 550
   @zap_ms 1_900
   @lower_ms 4_600
   @good_ms 5_900
@@ -76,20 +76,22 @@ defmodule BezgelorWorld.Scripts.SideEffects do
 
   @return_ms 60_000
 
-  # Spell4 38185 (Kneel Pose).
-  @kneel 38_185
-  # The visuals of "Electric", what the two quests' guns do to a target (Spell4 69371 and 69511): the strike, and the lightning,
-  # which lasts until he is gone.
-  @strike [34_224, 34_225]
+  # Emotes 20 (kneel): he stays down until he is gone. (One who gave up takes no aura.)
+  @kneel 20
+  # The visuals of "Electric", what the two quests' guns do to a target (Spell4 69371 and 69511): the strike, and the
+  # lightning. It stays on him until he is gone; sent by itself it lasts 4 s in the client, so it is sent again.
+  @strike 34_224
+  @lightning 34_225
+  @lightning_ms 3_500
   # The pose of whoever fires that gun (Spell4 41093 and 69507).
   @aim 34_215
   @see_range 155.0
-  # "Exo-Lab - Teleport Out - Fluff Spell".
-  @teleport 29_073
+  # "Generic Quest Teleport": the glow on the ground, the figure in pieces, the streaks going up.
+  @teleport 41_121
 
   # A page's text by the number of pages read.
   @pages {562_825, 562_835, 562_837, 562_842}
-  @page_ms 5_000
+  @page_ms 6_000
 
   @doc "How long after he was taken away Anton stands in the camp again (ms)."
   def return_ms, do: @return_ms
@@ -130,7 +132,7 @@ defmodule BezgelorWorld.Scripts.SideEffects do
     text_id = elem(@pages, read - 1)
 
     [
-      {:packet, player, ServerStoryPanelCustomShow.new(:default, text_id, duration_ms: @page_ms)}
+      {:packet, player, ServerStoryPanelCustomShow.new(:center, text_id, duration_ms: @page_ms)}
     ]
   end
 
@@ -138,7 +140,7 @@ defmodule BezgelorWorld.Scripts.SideEffects do
 
   @impl true
   def on_timer(:friend, _data, _ctx), do: [{:set_faction, {:spawned, :anton}, @friend}]
-  def on_timer(:kneel, _data, _ctx), do: [{:apply_aura, {:spawned, :anton}, @kneel}]
+  def on_timer(:kneel, _data, _ctx), do: [{:emote, {:spawned, :anton}, @kneel, :silent}]
 
   def on_timer(:call, sides, ctx) do
     case anton(ctx) do
@@ -168,9 +170,12 @@ defmodule BezgelorWorld.Scripts.SideEffects do
 
   def on_timer(:strike, sides, _ctx) do
     for(side <- sides, do: {:visual_effect, {:spawned, {:woman, side}}, @aim, @see_range}) ++
-      for(effect <- @strike, do: {:visual_effect, {:spawned, :anton}, effect, @see_range}) ++
+      [{:visual_effect, {:spawned, :anton}, @strike, @see_range} | lightning()] ++
       lines(sides, :woman, :yes) ++ [say(:anton, @cannot_move)]
   end
+
+  def on_timer(:lightning, _data, ctx),
+    do: if(state(ctx) != nil and anton(ctx) != nil, do: lightning(), else: :ok)
 
   def on_timer(:lower, sides, _ctx),
     do: for(side <- sides, do: {:visual_effect_end, {:spawned, {:woman, side}}, @aim})
@@ -226,9 +231,18 @@ defmodule BezgelorWorld.Scripts.SideEffects do
         do: action
   end
 
+  defp lightning do
+    [
+      {:visual_effect, {:spawned, :anton}, @lightning, @see_range},
+      {:timer, :lightning, @lightning_ms}
+    ]
+  end
+
   defp gone do
     taken = [:anton | for(side <- [:exile, :dominion], who <- [:man, :woman], do: {who, side})]
-    {for(tag <- taken, do: {:despawn, {:spawned, tag}}) ++ [{:timer, :return, @return_ms}], nil}
+
+    {for(tag <- taken, do: {:despawn, {:spawned, tag}}) ++
+       [{:cancel_timer, :lightning}, {:timer, :return, @return_ms}], nil}
   end
 
   defp anton(ctx), do: Enum.find_value(Context.spawned(ctx, :anton), &Context.creature(ctx, &1))
