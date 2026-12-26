@@ -9085,9 +9085,9 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   `designed_quest_holdouts.json` (`deliveries`), `creature_abilities.json`, `Scripts.QuestHoldouts`,
   `Quest.WelcomingCommitteeTest`. Status: guess (the choices above), the rest from the client's tables and the
   archive.
-- **Quest holdouts "Supply Drop" (2026-12-26):** the hidden steps of 7443 (Exile: 13820 and 13816),
-  Crimson Badlands, run as the quest holdouts above, one at each of the two Rations Flares. The
-  victory at either does the shown step (13539) and the hidden ones of the other flare (`also_does`): one flare is
+- **Quest holdouts "Supply Drop" (2026-12-26):** the hidden steps of 7443 (Exile: 13820 and 13816) and of its Dominion twin
+  7442 (13818 and 13819), Crimson Badlands, run as the quest holdouts above, one at each of the two Rations Flares. The
+  victory at either does the shown step (13539, 13538) and the hidden ones of the other flare (`also_does`): one flare is
   enough in both recordings, though the client marks 7443's hidden steps as required.
   - From the client: events 374 (Defend, 4 waves) and 388 (StopTheThieves, 3 waves) with their times; which flare is
     which: the spell of 36985 says "Point 2", its crates (37015) "Holdout 2", and the map's props beside the recorded flare
@@ -9111,6 +9111,8 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   - The eastern holdout has no recording. Its times are the western one's; who comes in its four waves, the last with the
     Meatfiend, which the archive saw only there, is ours; a hit's share of a crate's health (**0.023**) and the **2 s** between two are those of
     "Frozen Dinners"; its crates come down at **20 m/s**: guess.
+  - The Dominion's is the Exile's with its giver's words. [A recording](https://www.youtube.com/watch?v=rqEOnaL9mio&t=295) of
+    it at the western flare shows the start (4:55 to 5:05): reference; the rest is a guess by the mirror.
   - Before a flare is lit, the ground round it is empty (`EMPTY_PLACES` of `tools/spawn_importer/jabbithole_spawns.py`,
     **17.5 m** in the west by the recordings, **20 m** in the east by the mirror, but for a Palehusk Reaver at its edge), and the holdouts' Dregs and crates stand
     nowhere else (`WRONG_ROWS`): derived.
@@ -9120,7 +9122,8 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
     flare is known for the Exile's west (56732, by his words) and a guess for the others. He says one of his lines **0.4 s**
     after the rations are collected (`BezgelorWorld.Scripts.SupplyDrop`): the recording; that his lines are those with
     neighbouring numbers is our reading. The pose is the Emotes row 42: guess.
-  Where: `designed_quest_holdouts.json`, the rest as above. Status: the client and the recordings; the eastern flare a guess.
+  Where: `designed_quest_holdouts.json`, the rest as above. Status: the client and the recordings; the eastern flare and most
+  of the twin a guess.
 - **Quest holdout "We Built This Sentry" (2026-12-21, #1424):** the four repair points of the Eldan sentry turret in
   Western Grimvault, in 8574 (Dominion: steps 15272, 15273, 15307 and 15308, events 485, 487, 488 and 489) and in 8984
   (Exile: steps 16176 to 16179, events 561 to 564), run as the quest holdouts above, of the Defend kind

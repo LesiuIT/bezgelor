@@ -1,6 +1,6 @@
 defmodule BezgelorWorld.Scripts.SupplyDrop do
   @moduledoc """
-  The laborers of "Supply Drop" (quest 7443, Crimson Badlands), who take over the rations a player has saved at
+  The laborers of "Supply Drop" (quests 7443 and 7442, Crimson Badlands), who take over the rations a player has saved at
   one of its two drop zones. The wave defence there is `BezgelorData.QuestHoldouts`; the pile and the laborer beside it
   (`designed_scenery.json`) show once it is won, by their client gates (`BezgelorWorld.Zone.VisibilityGates`).
 
@@ -14,9 +14,13 @@ defmodule BezgelorWorld.Scripts.SupplyDrop do
   alias BezgelorWorld.Script.Context
 
   # The step "Collect the Daily Rations", by quest: its index.
-  @collected %{7443 => 1}
+  @collected %{7442 => 1, 7443 => 1}
   # The laborers of each quest, with their lines.
   @lines %{
+    7442 => %{
+      56_728 => [536_733, 536_735, 536_764, 536_773],
+      56_729 => [536_794, 536_808, 536_820]
+    },
     7443 => %{
       56_730 => [536_827, 536_833, 536_850, 536_884],
       56_732 => [536_916, 536_920, 537_220, 537_223]

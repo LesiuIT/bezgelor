@@ -3600,6 +3600,126 @@
    },
    "provenance": "guess",
    "basis": "No recording shows the holdout of the eastern flare. From the client: event 374 (Defend, 4 waves, 30 s, first 5 s) is the one the step names, the spell 40037 of the flare 36412 is the first of the two, and the crates 36403 (\"Holdout\", faction 1078, which the Dregs are hostile to) are the ones of the first. The crates' places are the WorldLocation2 rows 28639 to 28641, turned as those say, and they come down to them along Spline2 10987, 10999 and 10998; the attackers' points are 28635 to 28637, 33 to 37 m from the flare, and the ship's way is Spline2 10996. The archive saw all four kinds of Dreg there, the Meatfiend (36402) nowhere else. A guess after the western one: the times, and the waves, of which the fourth is ours, with the Meatfiend in it. The share of a crate's health a hit costs and the 2 s between two are those of \"Frozen Dinners\" (7068)."
+  },
+  {
+   "objective_id": 13818,
+   "quest_id": 7442,
+   "name": "Supply Drop, Dominion, western drop zone",
+   "world": 2997,
+   "place": [-22140.934, -991.0, -28025.637],
+   "start": {
+    "on": "use",
+    "creature_id": 36985,
+    "after_ms": 6000
+   },
+   "also_does": [13538, 13769, 13817, 13819],
+   "flyover": {
+    "creature_id": 36552,
+    "spline": 11151,
+    "speed": 25
+   },
+   "ring": 16585,
+   "look": [4, 3],
+   "clear_pause_ms": 0,
+   "points": {
+    "29238": [-22168.58, -992.54, -28043.2],
+    "29239": [-22143.32, -991.8, -28057.35],
+    "29240": [-22107.08, -991.09, -28035.9]
+   },
+   "waves": [
+    [[36401, 1, "29239"], [36399, 1, "29239", 5000]],
+    {
+     "delay_ms": 4500,
+     "spawns": [[36400, 1, "29239"], [36400, 1, "29240"], [36401, 1, "29238"]]
+    },
+    [[36401, 1, "29238"], [36399, 1, "29239"]]
+   ],
+   "items": {
+    "creature_id": 37015,
+    "at": [[-22142.566, -990.895, -28024.535], [-22141.768, -991.208, -28028.09], [-22138.576, -991.035, -28024.225]],
+    "yaws": [0.0, -119.8, -33.4],
+    "thieves": [36401],
+    "carry": 40060,
+    "exit": [-22107.08, -991.09, -28035.9]
+   },
+   "lines": [{"on": "used", "creature_id": 36494, "text_id": 341851, "at_ms": 200, "talking_head": true}],
+   "field_provenance": {
+    "start": "reference",
+    "waves": "guess",
+    "points": "derived",
+    "clear_pause_ms": "guess",
+    "ring": "reference",
+    "look": "derived",
+    "items": "guess",
+    "flyover": "derived",
+    "lines": "reference",
+    "also_does": "derived"
+   },
+   "provenance": "guess",
+   "basis": "The holdout of 7443 on the same flare: both quests name the same units, events and places. A recording of the live game, https://www.youtube.com/watch?v=rqEOnaL9mio&t=295 (a Dominion player; 4:55 to 5:05), shows its start for a Dominion player: Gaetus Cricus calls with these words, the ship is over the flare, the three crates come down in beams, the ring and the burning flare are there, and the first Dregs come 5 to 6 s later. The rest, with the waves and the thieves, is that of 7443 (objective 13820), whose recordings are an Exile's: a guess for the Dominion."
+  },
+  {
+   "objective_id": 13819,
+   "quest_id": 7442,
+   "name": "Supply Drop, Dominion, eastern drop zone",
+   "world": 2997,
+   "place": [-22003.797, -994.001, -27950.812],
+   "start": {
+    "on": "use",
+    "creature_id": 36412,
+    "after_ms": 6000
+   },
+   "also_does": [13538, 13769, 13817, 13818],
+   "flyover": {
+    "creature_id": 36552,
+    "spline": 10996,
+    "speed": 26
+   },
+   "ring": 16585,
+   "look": [4, 3],
+   "clear_pause_ms": 0,
+   "points": {
+    "28635": [-22009.88, -994.06, -27987.7],
+    "28636": [-21977.62, -993.71, -27971.62],
+    "28637": [-22010.68, -994.45, -27915.66]
+   },
+   "waves": [
+    [[36401, 1, "28635"], [36399, 1, "28635", 5000]],
+    {
+     "delay_ms": 4500,
+     "spawns": [[36400, 1, "28635"], [36400, 1, "28636"], [36401, 1, "28637"]]
+    },
+    [[36401, 1, "28637"], [36399, 1, "28635"]],
+    [[36402, 1, "28636"], [36401, 1, "28637"]]
+   ],
+   "defenders": {
+    "creature_id": 36403,
+    "at": [[-22005.891, -994.24, -27947.619], [-22005.91, -994.228, -27953.1], [-22001.285, -993.868, -27951.422]],
+    "yaws": [-18.0, 39.4, 239.0],
+    "arrive": {
+     "from": [[-22005.891, -974.741, -27947.58], [-22006.447, -974.741, -27953.941], [-22001.67, -974.741, -27951.719]],
+     "speed": 20
+    },
+    "attacked": {
+     "share": 0.023,
+     "every_ms": 2000
+    }
+   },
+   "lines": [{"on": "used", "creature_id": 36494, "text_id": 331974, "at_ms": 200, "talking_head": true}],
+   "field_provenance": {
+    "start": "guess",
+    "waves": "guess",
+    "points": "derived",
+    "clear_pause_ms": "guess",
+    "ring": "derived",
+    "look": "derived",
+    "defenders": "guess",
+    "flyover": "guess",
+    "lines": "derived",
+    "also_does": "derived"
+   },
+   "provenance": "guess",
+   "basis": "The holdout of 7443 on the same flare (objective 13816), with the giver's own words. No recording shows the holdout of the eastern flare. From the client: event 374 (Defend, 4 waves, 30 s, first 5 s) is the one the step names, the spell 40037 of the flare 36412 is the first of the two, and the crates 36403 (\"Holdout\", faction 1078, which the Dregs are hostile to) are the ones of the first. The crates' places are the WorldLocation2 rows 28639 to 28641, turned as those say, and they come down to them along Spline2 10987, 10999 and 10998; the attackers' points are 28635 to 28637, 33 to 37 m from the flare, and the ship's way is Spline2 10996. The archive saw all four kinds of Dreg there, the Meatfiend (36402) nowhere else. A guess after the western one: the times, and the waves, of which the fourth is ours, with the Meatfiend in it. The share of a crate's health a hit costs and the 2 s between two are those of \"Frozen Dinners\" (7068)."
   }
  ]
 }

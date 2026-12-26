@@ -162,10 +162,10 @@ defmodule BezgelorWorld.Zone.VisibilityGates do
     * 34791, the Benevolent Servant RIX beside Sheriff Steambolt: 28860, once 7212 is achieved. Before the quest his
       projector stands there empty (GitHub #3586).
 
-  The laborers who take over the rations of "Supply Drop" (7443, Crimson Badlands: 56730 and 56732) have a client gate that
-  reads the faction beside the quest's own condition (26412), which keeps it from being applied. Only the Exiles can have
-  the quest, so its condition alone is their gate here: 26367, the wave defence won or the quest done, as for the pile of
-  rations beside them (26368).
+  The laborers who take over the rations of "Supply Drop" (Crimson Badlands: 56728 and 56729 for 7442, 56730 and 56732
+  for 7443) have client gates that read the faction beside the quest's own condition (26411 and 26412), which keeps them
+  from being applied. Only one faction can have each quest, so the quest's condition alone is their gate here: 26366 for
+  7442 and 26367 for 7443, the wave defence won or the quest done, as for the pile of rations beside them (26368).
 
   A copy spawned for one player (`only_for`) is not gated: it is shown to that player whatever its creature's gate.
 
@@ -323,6 +323,8 @@ defmodule BezgelorWorld.Zone.VisibilityGates do
     64_847 => 33_048,
     64_887 => 33_048,
     # The laborers of Supply Drop: with the pile of rations, once a drop zone is held.
+    56_728 => 26_366,
+    56_729 => 26_366,
     56_730 => 26_367,
     56_732 => 26_367,
     # The Assistant Jr. Field Marketing Agent on his rock: gone once Hazard Pay is achieved.

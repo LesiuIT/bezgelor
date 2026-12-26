@@ -7,6 +7,12 @@ defmodule BezgelorWorld.Quest.SupplyDropTest do
   use BezgelorWorld.ScriptCase, async: false
 
   alias BezgelorData.{QuestHoldouts, Store}
+
+  alias BezgelorProtocol.Packets.World.{
+    ServerPathSoldierTowerDefenseUnitRemove,
+    ServerPathSoldierTowerDefenseUnitUpdate
+  }
+
   alias BezgelorWorld.Path.Holdout
   alias BezgelorWorld.Quest.MemoryStore
   alias BezgelorWorld.Script.Registry
@@ -44,6 +50,15 @@ defmodule BezgelorWorld.Quest.SupplyDropTest do
     west: 13_820,
     east: 13_816,
     calls: %{west: 341_850, east: 331_975}
+  }
+  @dominion %{
+    quest: 7442,
+    faction: 166,
+    race: 5,
+    giver: 36_494,
+    west: 13_818,
+    east: 13_819,
+    calls: %{west: 341_851, east: 331_974}
   }
 
   setup do
@@ -163,6 +178,8 @@ defmodule BezgelorWorld.Quest.SupplyDropTest do
       for {creature, gate} <- [
             {@pile, 26_368},
             {@rations, 26_368},
+            {56_728, 26_366},
+            {56_729, 26_366},
             {56_730, 26_367},
             {56_732, 26_367}
           ],
@@ -177,8 +194,10 @@ defmodule BezgelorWorld.Quest.SupplyDropTest do
         assert text =~ "$(self.visual=30568)"
       end
 
-      for creature <- [56_730, 56_732],
-          do: assert([_] = creatures_of(zone, creature, @west, 200.0))
+      # (and kneels: the StandState of an emote, with "Emote_UseKneeling_Loop")
+      for creature <- [56_728, 56_729, 56_730, 56_732] do
+        assert [%{held_stand: {7, 42}}] = creatures_of(zone, creature, @west, 200.0)
+      end
     end
   end
 
@@ -277,30 +296,49 @@ defmodule BezgelorWorld.Quest.SupplyDropTest do
     assert eventually(fn -> creatures_of(zone, @ship, @west, 500.0) != [] end, 1_000)
     call = {:talking_head, [guid], {:text, @exile.calls.west, @exile.giver}}
     assert eventually(fn -> said?(zone, call) end, 1_000)
-    refute said?(zone, {:spawn, @crate})
 
     assert eventually(fn -> length(crates(zone, @west)) == 3 end, 8_000)
     assert Enum.all?(creatures_of(zone, @crate, @west), & &1.spawn_def.birth)
+    spawned = for {_script, {:spawn, creature, _at, _opts}} <- actions(zone), do: creature
+    assert Enum.find_index(spawned, &(&1 == @ship)) < Enum.find_index(spawned, &(&1 == @crate))
 
     # wave 1: he has a crate, and dies with it
     assert eventually(fn -> living(zone, @scavenger, @west) != [] end, 10_000)
     collect_packets(0)
+    standing = for c <- creatures_of(zone, @crate, @west), do: c.entity.guid
     assert eventually(fn -> carries?(zone, @west) end, 15_000)
     assert length(crates(zone, @west)) == 2
-    Process.sleep(1_000)
-    [thief] = living(zone, @scavenger, @west)
-    fell = CreatureCombat.current_position(thief, System.monotonic_time(:millisecond))
+    [%{entity: %{guid: thief}}] = living(zone, @scavenger, @west)
+    [taken] = standing -- for c <- creatures_of(zone, @crate, @west), do: c.entity.guid
     kill(zone, guid, [@scavenger], @west)
     assert eventually(fn -> length(crates(zone, @west)) == 3 end, 2_000)
 
-    # (each packet comes here once the client's parser has seen it: a while after it was sent)
-    # The window is told unit by unit: a status would write "Holdout starting!" over it.
+    [new] = for(c <- creatures_of(zone, @crate, @west), do: c.entity.guid) -- standing
+
+    # The window is told unit by unit: the crate is no more in its place (1), the thief has one (2), he has it no more,
+    # and there is the one he dropped.
+    told? = fn ->
+      window =
+        for {_script, {:packet, ^guid, %name{unit_id: unit, value: value} = packet}} <-
+              actions(zone),
+            do: {name, unit, value, Map.get(packet, :max_health)}
+
+      window == [
+        {ServerPathSoldierTowerDefenseUnitRemove, taken, 1, nil},
+        {ServerPathSoldierTowerDefenseUnitUpdate, thief, 2, 3.0},
+        {ServerPathSoldierTowerDefenseUnitRemove, thief, 2, nil},
+        {ServerPathSoldierTowerDefenseUnitUpdate, new, 1, 3.0}
+      ]
+    end
+
+    assert eventually(told?, 2_000), inspect(actions(zone), limit: :infinity)
+
+    # (a status would write "Holdout starting!" over it; each packet comes here once the client's parser has seen it)
     sent =
       for({opcode, _} <- collect_packets_for(3_000), do: opcode)
       |> Enum.drop_while(&(&1 != :server_path_soldier_tower_defense_unit_remove))
 
-    assert Enum.count(sent, &(&1 == :server_path_soldier_tower_defense_unit_update)) == 2
-    assert Enum.count(sent, &(&1 == :server_path_soldier_tower_defense_unit_remove)) == 2
+    assert :server_path_soldier_tower_defense_unit_update in sent
     refute :server_path_soldier_holdout_status in sent
 
     places = for %{at: at} <- QuestHoldouts.get(@exile.west).items.places, do: at
@@ -308,7 +346,9 @@ defmodule BezgelorWorld.Quest.SupplyDropTest do
     [dropped] =
       for at <- crates(zone, @west), Enum.all?(places, &(distance(&1, at) > 0.05)), do: at
 
-    assert distance(dropped, fell) < 5.0
+    # (where his body lies)
+    [body] = for c <- creatures_of(zone, @scavenger, @west), c.entity.guid == thief, do: c
+    assert distance(dropped, body.entity.position) < 1.0
     [lying] = for c <- creatures_of(zone, @crate, @west), c.entity.position == dropped, do: c
     # (on the ground: the client sets it down where the terrain is)
     refute lying.spawn_def[:keep_height]
@@ -377,12 +417,16 @@ defmodule BezgelorWorld.Quest.SupplyDropTest do
     assert eventually(fn -> living(zone, @scavenger, @west) != [] end, 10_000)
     [%{entity: %{guid: thief}} = runner] = living(zone, @scavenger, @west)
     own = CreatureCombat.running_pace(runner, System.monotonic_time(:millisecond))
+    paces = fn -> for {_script, {:move_to, ^thief, _to, pace}} <- actions(zone), do: pace end
+
+    # (under way at his own pace, then at half of it, before he has a crate)
+    assert eventually(fn -> paces.() == [own] end, 1_000)
     snare(zone, thief, 0.5)
+    assert eventually(fn -> paces.() == [own, own / 2] end, 1_500)
+    assert length(crates(zone, @west)) == 3
+
     assert eventually(fn -> carries?(zone, @west) end, 15_000)
     refute dropped in crates(zone, @west)
-
-    slowed = for {_script, {:move_to, ^thief, _to, pace}} <- actions(zone), do: pace
-    assert_in_delta List.last(slowed), own / 2, 0.01
   end
 
   test "a crate carried off is gone, and with the last one the holdout is lost", %{
@@ -414,6 +458,41 @@ defmodule BezgelorWorld.Quest.SupplyDropTest do
     assert eventually(fn -> creatures_of(zone, @ship, @west, 500.0) != [] end, 14_000)
     assert crates(zone, @west) == []
     assert pid(zone) == zone_pid
+  end
+
+  describe "the Dominion's twin" do
+    test "has the same units, places and waves, and its own giver's words" do
+      for {exile, dominion} <- [{@exile.west, @dominion.west}, {@exile.east, @dominion.east}] do
+        [e, d] = for id <- [exile, dominion], do: QuestHoldouts.get(id)
+        own = [:objective_id, :quest_id, :name, :lines, :also_does, :provenance, :basis]
+        assert Map.drop(e, own) == Map.drop(d, own)
+        assert d.quest_id == @dominion.quest
+      end
+
+      for side <- [@exile, @dominion], at <- [:west, :east] do
+        assert [%{on: :used, talking_head: true} = call] = QuestHoldouts.get(side[at]).lines
+        assert {call.creature_id, call.text_id} == {side.giver, side.calls[at]}
+      end
+    end
+
+    test "is won for a Dominion player", %{id: id, zone: zone} do
+      on_quest(id, 7442, [0, 0, 0, 0, 0, 0])
+      guid = enter_at(zone, id, @dominion, near(@west, 2.0, 3.0))
+      light(zone, guid, @west_flare, @west)
+      assert eventually(fn -> objectives(id, 7442) == [0, 0, 0, 1, 0, 0] end, 5_000)
+
+      assert eventually(
+               fn ->
+                 kill(zone, guid, @dregs, @west)
+                 objectives(id, 7442) == [1, 0, 1, 1, 1, 1]
+               end,
+               60_000
+             )
+
+      [pile] = creatures_of(zone, @pile, @west_pile, 3.0)
+      Instance.activate_unit(zone, guid, pile.entity.guid)
+      assert eventually(fn -> quest(id, 7442).state == @achieved end, 6_000)
+    end
   end
 
   test "the east: four waves at the crates, and the same steps", %{id: id, zone: zone} do

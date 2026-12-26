@@ -12846,6 +12846,31 @@
   },
   {
    "world_id": 2997,
+   "creature_id": 56729,
+   "entity_type": 0,
+   "position": [
+    -22134.02,
+    -991.27,
+    -28023.37
+   ],
+   "rotation": [
+    3.1416,
+    0.0,
+    0.0
+   ],
+   "area_id": 1970,
+   "display_info": 25913,
+   "faction1": 170,
+   "faction2": 170,
+   "level": 50,
+   "respawn_time_ms": 0,
+   "quest_id": 7442,
+   "role": "scenery",
+   "basis": "The Crimson Laborer who takes over the rations of 'Supply Drop' (7442), western drop zone, beside the pile. The Dominion's counterpart of the one two recordings show for 7443; which of the two laborers is at which drop zone is a guess.",
+   "provenance": "guess"
+  },
+  {
+   "world_id": 2997,
    "creature_id": 36580,
    "entity_type": 10,
    "position": [
