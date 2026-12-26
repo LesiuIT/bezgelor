@@ -6603,10 +6603,13 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   ship's spline (5845, 5846) passes its node with `eventId` 1; that the event is the start of the fire is worked out from the time of a
   ship's nearest pass on the recording. The ship burns for 8 s from the same moment (VisualEffect 11606 to 11608) and shows a burst with
   each shot (10973): no spell of the last client names these rows, but they have the quest's prerequisite 6820, as the muzzle
-  animation does. Ours: the strike starts within 12 m of Bronson; one shell at a time, for everybody who comes while it falls;
+  animation does. The cannon turns after the ship from each shot on (700 ms, read from the frames). The ship fires pink tracers along the barrels of its two
+  guns (VisualEffect 11570 and 11571, 3,996 ms, for everybody): on the recording they stop 5 s after the ship's node, so they start 1,000 ms
+  after it. Ours: the strike starts within 12 m of Bronson; one shell at a time, for everybody who comes while it falls;
   who is dead at the hit has to come again; a talk with him still does the step; everybody of the Exiles in the circle is hit, also who
   is past the step (the rows of the spell; the recordings show one player each); a mortar still there 2 s after the hit is removed; the
-  sniper is the nearest within 40 m; the cannon rests while nobody within 400 m of it has done the quest; the ships are sent to
+  sniper is the nearest within 40 m; the cannon rests while nobody within 400 m of it has done the quest; of two ships that come past together
+  the cannon stays with the one it fired at last, for 1.5 s after the shot; the ships are sent to
   who stands still there as well, and one that was shot down flies again from its respawn on; a ship whose route cannot be read is looked at again every 5 s;
   of the two "After" rows (21013, 22308) the second stands there. Status: reference (what happens, the times, the text), derived
   (units, spells, effects, the spline event), designed (the rest).

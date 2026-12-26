@@ -206,22 +206,29 @@ defmodule BezgelorWorld.Quest.AntiAirSupportTest do
                  do: s
                )
 
-      # One of the two rounds has its mark within 32 s.
-      assert_action(zone, {:cast, _, @flak, _}, 40_000)
-      [ship | _] = for {_, {:cast, _, @flak, ship}} <- actions(zone), do: ship
+      # A pass that begins after both are there: each of the two rounds has its mark once in 32 s.
+      entered = System.system_time(:millisecond)
+      log = fn -> zone |> Instance.scripts(:log) |> Enum.filter(&(&1.at >= entered)) end
+
+      begun = fn ->
+        for %{action: {:timer, {:shot, 1}, 200}, key: {:creature, ship, _}} <- log.(), do: ship
+      end
+
+      assert eventually(fn -> begun.() != [] end, 45_000)
+      ship = List.last(begun.())
       assert %{entity: %{creature_id: @ship}} = Instance.get_creature(zone, ship)
+
+      # Of the far one the flames come with the second shot: the client has it from the first on.
+      assert await_effects(ship, 11_606, 5_000) == [11_606, 11_607, 11_608]
+      assert await_effects(ship, 10_973, 3_000) == [10_973]
       assert conn in CreatureViewers.viewers(ship)
       assert listener in CreatureViewers.viewers(ship), "the ships are there for everybody"
 
-      assert_receive {:sent, :server_spell_visual_list_add, <<3::little-32, _::binary>> = flames,
-                      _}
+      # It turns after the ship, level on its mount.
+      {_, level, _} = @gun_at
+      assert Enum.any?(log.(), &match?(%{action: {:face, _, {_, ^level, _}, 700}}, &1))
 
-      assert effects(flames) == [{ship, 11_606}, {ship, 11_607}, {ship, 11_608}]
-
-      shots = fn ->
-        for %{action: {:cast, _, @flak, ^ship}, at: at} <- Instance.scripts(zone, :log), do: at
-      end
-
+      shots = fn -> for %{action: {:cast, _, @flak, ^ship}, at: at} <- log.(), do: at end
       assert eventually(fn -> length(shots.()) >= 6 end, 8_000)
       Process.sleep(1_500)
       times = Enum.sort(shots.())
@@ -230,12 +237,34 @@ defmodule BezgelorWorld.Quest.AntiAirSupportTest do
       for [a, b] <- Enum.chunk_every(times, 2, 1, :discard),
           do: assert_in_delta(b - a, 1_000, 300)
 
-      assert_received {:sent, :server_spell_visual_list_add, <<1::little-32, _::binary>> = burst,
-                       _}
-
-      assert effects(burst) == [{ship, 10_973}]
-      refute Enum.any?(Agent.get(heard, & &1), fn {unit, _effect} -> unit == ship end)
+      # The other player, who has not done the quest, sees the ship's own guns and nothing of the cannon's work.
+      theirs = for {^ship, effect} <- Agent.get(heard, & &1), do: effect
+      assert Enum.sort(theirs) == [11_570, 11_571]
       assert script_errors(zone) == []
+    end
+
+    test "of two ships that come past together it stays with the one it fired at", %{
+      id: id,
+      zone: zone
+    } do
+      save(id, @quest, 3, [1, 1])
+      come(zone, id, @beside)
+      [one, two] = for s <- creatures_of(zone, @ship, @gun_at, 20_000.0), do: s.entity.guid
+      # (their own passes wait meanwhile)
+      for %{name: "Attackship", id: script} <- script_list(zone), do: hold_timers(zone, script, 0)
+      targets = fn -> for {_, {:cast, _, @flak, ship}} <- actions(zone), do: ship end
+      before = length(targets.())
+
+      trigger(zone, "AntiAirSupport", :on_signal, [:aim, {one, 1}])
+      trigger(zone, "AntiAirSupport", :on_signal, [:aim, {two, 1}])
+      trigger(zone, "AntiAirSupport", :on_signal, [:aim, {one, 2}])
+      assert eventually(fn -> length(targets.()) >= before + 2 end, 1_000)
+      assert Enum.drop(targets.(), before) == [one, one]
+
+      # Free again a while after the last shot.
+      Process.sleep(1_700)
+      trigger(zone, "AntiAirSupport", :on_signal, [:aim, {two, 2}])
+      assert eventually(fn -> List.last(targets.()) == two end, 1_000)
     end
 
     test "its shots are casts the client sees", %{id: id, zone: zone} do
@@ -352,6 +381,25 @@ defmodule BezgelorWorld.Quest.AntiAirSupportTest do
       end)
 
     found
+  end
+
+  # The effects of the next packet that puts VisualEffect `first` on `ship`.
+  defp await_effects(ship, first, timeout) do
+    deadline = System.monotonic_time(:millisecond) + timeout
+    await_effects_until(ship, first, deadline)
+  end
+
+  defp await_effects_until(ship, first, deadline) do
+    receive do
+      {:sent, :server_spell_visual_list_add, data, _} ->
+        case effects(data) do
+          [{^ship, ^first} | _] = found -> Enum.map(found, &elem(&1, 1))
+          _ -> await_effects_until(ship, first, deadline)
+        end
+    after
+      max(deadline - System.monotonic_time(:millisecond), 0) ->
+        flunk("no VisualEffect #{first} on #{ship}")
+    end
   end
 
   # A connection that notes the visual effects it is sent.

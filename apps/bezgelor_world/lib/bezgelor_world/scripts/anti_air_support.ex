@@ -29,6 +29,11 @@ defmodule BezgelorWorld.Scripts.AntiAirSupport do
   @panel_ms 5_000
   # From the end of the use to the old cannon's going, in both recordings.
   @online_ms 2_000
+  # How long the cannon stays with a ship after a shot at it: until the next, a second later.
+  @aim_ms 1_500
+
+  @impl true
+  def on_load(_ctx), do: {[], %{aim: nil}}
 
   @impl true
   def on_objective_update(%{guid: player}, @quest, @armed, progress, _ctx) when progress > 0 do
@@ -55,6 +60,17 @@ defmodule BezgelorWorld.Scripts.AntiAirSupport do
   end
 
   def on_timer(_name, _data, _ctx), do: :ok
+
+  # The two ships can come past together: the cannon has one of them in its sights at a time, the one it fired at last.
+  @impl true
+  def on_signal(:aim, {ship, n}, %{now: now} = ctx) do
+    case state(ctx).aim do
+      {other, until} when other != ship and until > now -> :ok
+      _ -> {[{:signal, {:creature, ship}, :fire, n}], %{aim: {ship, now + @aim_ms}}}
+    end
+  end
+
+  def on_signal(_name, _data, _ctx), do: :ok
 
   defp between?(ctx, player) do
     Context.quest_state(ctx, player, @quest) == @accepted and
@@ -168,12 +184,17 @@ defmodule BezgelorWorld.Scripts.AntiAirSupport do
     @moduledoc """
     A Crimson Attackship (Creature2 20431) on its round of about 32 s (client Spline2 5845 and 5846). One node of each
     spline has an event (Spline2Node `eventId` 1), some seconds before the ship comes to Kriton's Command Post: from
-    there on the cannon has it in its sights. It fires once a second, turning after the ship (Spell4 28712 "Q4761 - Flak",
-    a muzzle animation of 999 ms), and the ship burns until it is away.
+    there on the cannon has it in its sights, unless it is busy with the other one. It fires once a second, turning after
+    the ship (Spell4 28712 "Q4761 - Flak", a muzzle animation of 999 ms), and the ship burns until it is away.
 
-    The flames (VisualEffect 11606 to 11608, 8 s) and the burst of the flak at the ship (10973) are rows no spell of the last
-    client names, with the quest's own prerequisite; that they are what the recording shows is our reading. No shot
-    and no effect is sent while nobody near has done the quest; the ships themselves are there for everybody.
+    The ship fires as well, along the barrels of its two guns: VisualEffect 11570 and 11571 (3,996 ms, one for each gun), for
+    everybody, whether they have done the quest or not. They stop two seconds after the ship has passed on the recording, so
+    they start a second after the mark.
+
+    The flames (VisualEffect 11606 to 11608, 8 s) and the burst of the flak at the ship (10973) have the quest's own
+    prerequisite. No spell of the last client names these rows or those of the guns; that they are what the recording shows
+    is our reading. The cannon, the flames and the bursts rest while nobody near has done the quest; the ships and their
+    guns are there for everybody.
     """
     use BezgelorWorld.Script, creature: 20_431
 
@@ -191,6 +212,12 @@ defmodule BezgelorWorld.Scripts.AntiAirSupport do
     @shots 6
     @first_shot_ms 200
     @shot_ms 1_000
+
+    # The cannon turns after the ship from each shot on, and has done so well before the next.
+    @turn_ms 700
+
+    @guns [11_570, 11_571]
+    @guns_ms 1_000
 
     @flames [11_606, 11_607, 11_608]
     @burst 10_973
@@ -220,24 +247,46 @@ defmodule BezgelorWorld.Scripts.AntiAirSupport do
       look = {:timer, :look, @first_shot_ms + @shots * @shot_ms}
       near = near(ctx)
       {flames, lit} = burn(ctx, watchers(ctx, near), [])
-      {show(near) ++ flames ++ shots ++ [look], %{lit: lit}}
+      {show(near) ++ flames ++ shots ++ [{:timer, :guns, @guns_ms}, look], %{lit: lit}}
     end
 
+    # (the cannon may be busy with the other ship: the map's script says)
     def on_timer({:shot, n}, _data, %{owner: ship} = ctx) do
       near = near(ctx)
 
-      case {watchers(ctx, near), cannon(ctx)} do
-        {[_ | _] = watchers, [cannon | _]} ->
-          {flames, lit} = burn(ctx, watchers, state(ctx).lit)
-          burst = effects(ctx, Enum.filter(watchers, &(&1 in lit)), [@burst], n)
-          {show(near) ++ [{:cast, cannon, @flak, ship} | flames ++ burst], %{lit: lit}}
-
-        _ ->
+      case watchers(ctx, near) do
+        [] ->
           show(near)
+
+        watchers ->
+          {flames, lit} = burn(ctx, watchers, state(ctx).lit)
+          {show(near) ++ flames ++ [{:signal, :map, :aim, {ship, n}}], %{lit: lit}}
       end
     end
 
+    def on_timer(:guns, _data, %{owner: ship} = ctx),
+      do: effects(ctx, Enum.filter(near(ctx), &Context.sees?(ctx, &1, ship)), @guns, 0)
+
     def on_timer(_name, _data, _ctx), do: :ok
+
+    @impl true
+    def on_signal(:fire, n, %{owner: ship} = ctx) do
+      for cannon <- Enum.take(cannon(ctx), 1),
+          action <-
+            turn(ctx, cannon) ++
+              [{:cast, cannon, @flak, ship} | effects(ctx, state(ctx).lit, [@burst], n)],
+          do: action
+    end
+
+    def on_signal(_name, _data, _ctx), do: :ok
+
+    # Level, as it stands on its mount: a cast alone turns a creature for the server only. (Before the cast, which counts
+    # it as turned.)
+    defp turn(%{owner: ship} = ctx, cannon) do
+      {_x, y, _z} = @cannon_at
+      %{position: {x, _y, z}} = Context.creature(ctx, ship)
+      [{:face, cannon, {x, y, z}, @turn_ms}]
+    end
 
     defp near(ctx),
       do: for(%{guid: p} <- Context.players_in_range(ctx, @cannon_at, @sight), do: p)
