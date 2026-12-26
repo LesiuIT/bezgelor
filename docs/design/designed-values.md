@@ -14586,6 +14586,13 @@ stated.
   Status: client (the restriction), designed (its end with the ride).
 ## Inventory and vendors
 
+- **The client's own repeat of a purchase is not bought: the same good again within 100 ms of the first one's end.** For
+  a good whose client row names a currency and asks nothing (Item2VendorPrice: 22 of the goods we sell at a price of our own),
+  the vendor window fails after it has sent the purchase, as it has no price to show, and handles the click a second
+  time: one right or double click sent two purchases, 10 and 25 ms apart (seen in the 16042 client, 2026-12-26). The
+  error window it shows stays: the price is read from the client's own row, which no message changes. Goods the
+  client has a price for are bought as often as asked. Where: `BezgelorWorld.Vendor.repeated?/1`. Status: reference (the
+  two messages); designed (100 ms, well under the time between two clicks of a hand).
 - **No vendor sells Hoverboard (Flux) 19183.** The archived vendor pages list two items called Hoverboard (Flux),
   19183 and 49468, at 23g 21s 36c each at Velocitus (Illium) and Shopkeeper Vic (Thayd). The client names no
   price for 19183 (Item2VendorPrice has no buy currency for it), so the server priced it from its value, about 20s
