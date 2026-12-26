@@ -148,7 +148,7 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
     {_id, guid} = accepted(zone, @exile)
 
     other =
-      enter(zone, connection(),
+      come(zone,
         id: character(),
         position: @giver_spot,
         character: @exile.character
@@ -245,7 +245,7 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
       [enemy, friend] =
         for character <- [other.character, side.character],
             do:
-              enter(zone, connection(),
+              come(zone,
                 id: character(),
                 position: @giver_spot,
                 character: character
@@ -281,15 +281,11 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
     zone = start_zone(scripts: scripts())
     side = @exile_grimvault
     id = character()
-    opts = [position: {100.0, 10.0, 100.0}, health: 50_000_000]
-    guid = enter(zone, connection(), [id: id, character: side.character] ++ opts)
+    opts = [position: {100.0, 10.0, 100.0}]
+    guid = come(zone, [id: id, character: side.character] ++ opts)
 
     enemy =
-      enter(
-        zone,
-        connection(),
-        [id: character(), character: @dominion_grimvault.character] ++ opts
-      )
+      come(zone, [id: character(), character: @dominion_grimvault.character] ++ opts)
 
     {:ok, _} = Instance.quest_command(zone, guid, {:add, side.quest})
 
@@ -318,6 +314,86 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
     refute ready?(zone, guid, @exile, 0)
   end
 
+  for {name, side, world, display} <- [
+        {"Whitevale", :exile, 51, 2388},
+        {"the plaza", :exile_grimvault, 1061, 7257}
+      ] do
+    test "#{name}: the squirg is seen on the head, also by who comes later, and is gone after the fight" do
+      side = side(unquote(side))
+
+      zone =
+        start_zone(
+          world_id: unquote(world),
+          instance_id: 856_000 + System.unique_integer([:positive]),
+          scripts: scripts()
+        )
+
+      at = Map.get(side, :field, @giver_spot)
+
+      guid =
+        come(zone,
+          id: character(),
+          position: at,
+          character: side.character
+        )
+
+      {:ok, _} = Instance.quest_command(zone, guid, {:add, side.quest})
+      use_action(zone, guid, side, 1)
+      unit = twin(zone, guid, side).entity.guid
+      head = {3, unquote(display), 0, 0}
+
+      # What those who see him are sent as it comes on, and what who comes into view later is sent (by the zone's own
+      # answer to the connection, which leaves out most of a creature's state).
+      assert head in visuals(BezgelorProtocol.CreatureView.look_packets(raw(zone, unit)))
+
+      # (he is on his way to his player, away from where he came in)
+      [seen] =
+        for c <- Instance.creatures_in_view(zone, raw(zone, unit).entity.position, 60.0, true),
+            c.entity.guid == unit,
+            do: c
+
+      assert head in visuals(BezgelorProtocol.CreatureView.look_packets(seen))
+
+      # The twin is made with it: sent after his create, the client lost it while his model loaded.
+      if side.twins != %{},
+        do:
+          assert(
+            {3, unquote(display), 0} in BezgelorProtocol.CreatureView.worn(%{
+              raw(zone, unit)
+              | auras: %{}
+            })
+          )
+
+      # Under another look (a Disguise's display) it is another body, which wears nothing.
+      disguised = put_in(raw(zone, unit).auras[:look], %{look: 21_631, applied_at: 0})
+      assert BezgelorProtocol.CreatureView.worn(disguised) == []
+
+      # Dead he does not wear it, and those who see him are told.
+      viewer = viewer()
+      BezgelorWorld.CreatureViewers.add(unit, viewer)
+      damage(zone, unit, guid, 1_000_000_000)
+      assert ready?(zone, guid, side, 3_000)
+      refute head in visuals(BezgelorProtocol.CreatureView.look_packets(raw(zone, unit)))
+      assert [_ | _] = sent = updates(viewer)
+      refute head in visuals([List.last(sent)])
+    end
+  end
+
+  test "a player who is killed in the fight: it is over, and the soldier stands there again", %{
+    zone: zone
+  } do
+    {_id, guid} = accepted(zone, @exile)
+    soldier = use_action(zone, guid, @exile, 1)
+    twin = twin(zone, guid, @exile).entity.guid
+    BezgelorWorld.GodMode.set(guid, false)
+    # (a level 60 soldier beside them does it with one hit)
+    Instance.update_entity_position(zone, guid, raw(zone, soldier).entity.position)
+    assert eventually(fn -> (state(zone).entities[guid].health || 0) <= 0 end, 20_000)
+    assert eventually(fn -> raw(zone, twin) == nil end, 3_000)
+    assert soldier not in Instance.hidden_units(zone, guid)
+    assert ready?(zone, guid, @exile, 3_000)
+  end
+
   test "a twin who gives up has the squirg go back, however near the player is", %{zone: zone} do
     {_id, guid} = accepted(zone, @exile)
     use_action(zone, guid, @exile, 1)
@@ -335,21 +411,19 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
     at = raw(zone, twin).entity.position
 
     other =
-      enter(zone, connection(),
+      come(zone,
         id: character(),
         position: at,
-        health: 50_000_000,
         character: @exile.character
       )
 
     whirlwind(zone, other, twin)
-    assert %{ai: ai, entity: %{health: health, max_health: health}} = raw(zone, twin)
-    refute Map.has_key?(ai.threat_table, other)
+    refute hurt?(zone, twin)
+    refute Map.has_key?(raw(zone, twin).ai.threat_table, other)
 
     whirlwind(zone, guid, twin)
 
-    assert eventually(fn -> raw(zone, twin).entity.health < health end, 5_000),
-           "the same area reaches him"
+    assert eventually(fn -> hurt?(zone, twin) end, 5_000), "the same area reaches him"
   end
 
   test "the twin does another player no damage, and does not fight one who came on his list", %{
@@ -361,10 +435,9 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
     at = raw(zone, twin).entity.position
 
     other =
-      enter(zone, connection(),
+      come(zone,
         id: character(),
         position: at,
-        health: 50_000_000,
         character: @exile.character
       )
 
@@ -378,10 +451,14 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
     assert %{state: :combat, target_guid: ^guid} = raw(zone, twin).ai
 
     # It is whom he is there for that decides: were he the other's, the same would keep them and drop his player.
-    :ok = Instance.update_creature(zone, twin, &put_in(&1, [:spawn_def, :only_for], other))
-    on_list(zone, twin, other)
-    assert eventually(fn -> not Map.has_key?(raw(zone, twin).ai.threat_table, guid) end, 3_000)
-    assert Map.has_key?(raw(zone, twin).ai.threat_table, other)
+    # (both at once: with nobody left to fight he would give up, and go)
+    :ok =
+      Instance.update_creature(zone, twin, fn c ->
+        c = put_in(c, [:spawn_def, :only_for], other)
+        update_in(c.ai.threat_table, &Map.put(&1, other, 1_000_000))
+      end)
+
+    assert eventually(fn -> Map.keys(raw(zone, twin).ai.threat_table) == [other] end, 3_000)
   end
 
   test "an old fight's end does not show the soldier in the middle of a new one", %{zone: zone} do
@@ -397,10 +474,9 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
     Instance.leave(zone, guid)
 
     ^guid =
-      enter(zone, connection(),
+      come(zone,
         id: id,
         position: spot,
-        health: 50_000_000,
         character: @exile.character,
         login: false
       )
@@ -431,10 +507,9 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
     MemoryStore.save_quest(id, %{id: side.quest, state: 1, flags: 2, objectives: [9], reset: nil})
 
     guid =
-      enter(zone, connection(),
+      come(zone,
         id: id,
         position: side.field,
-        health: 50_000_000,
         character: side.character
       )
 
@@ -460,10 +535,9 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
       id = character()
 
       guid =
-        enter(zone, connection(),
+        come(zone,
           id: id,
           position: side.field,
-          health: 50_000_000,
           character: side.character
         )
 
@@ -494,10 +568,9 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
     side = @exile_grimvault
 
     guid =
-      enter(zone, connection(),
+      come(zone,
         id: character(),
         position: side.field,
-        health: 50_000_000,
         character: side.character
       )
 
@@ -520,11 +593,11 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
     assert eventually(fn -> progress(id, @exile) == 1 end, 5_000)
 
     other = start_zone()
-    opts = [id: id, health: 50_000_000, character: @exile.character, login: false]
+    opts = [id: id, character: @exile.character, login: false]
     Instance.leave(zone, guid)
-    ^guid = enter(other, connection(), opts)
+    ^guid = come(other, opts)
     Instance.leave(other, guid)
-    ^guid = enter(zone, connection(), [position: @field] ++ opts)
+    ^guid = come(zone, [position: @field] ++ opts)
     assert ready?(zone, guid, @exile, 3_000)
 
     use_action(zone, guid, @exile, 2, [used])
@@ -547,10 +620,9 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
     Instance.leave(zone, guid)
 
     guid =
-      enter(zone, connection(),
+      come(zone,
         id: id,
         position: @field,
-        health: 50_000_000,
         character: @exile.character
       )
 
@@ -600,10 +672,12 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
   end
 
   # The hits of a Whirlwind (the spell its pulses cast: a circle round the caster, no cost, no cooldown).
+  # Four of them, or until the first that hurts him: more could kill him, and his body goes after a second here.
   defp whirlwind(zone, guid, target) do
-    for n <- 1..4 do
+    Enum.reduce_while(1..4, nil, fn n, _ ->
+      %{entity: %{position: at}} = raw(zone, target)
       # (where he stands now: he walks)
-      Instance.update_entity_position(zone, guid, raw(zone, target).entity.position)
+      Instance.update_entity_position(zone, guid, at)
 
       Instance.cast_spell(zone, guid, %{
         spell4_id: 57_603,
@@ -612,9 +686,18 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
       })
 
       Process.sleep(500)
+      if hurt?(zone, target), do: {:halt, nil}, else: {:cont, nil}
+    end)
+  end
+
+  defp hurt?(zone, unit) do
+    case raw(zone, unit) do
+      %{entity: %{health: health, max_health: max}} -> health < max
+      nil -> true
     end
   end
 
+  # The player is on the unit's list of foes, above everybody else.
   defp on_list(zone, unit, player) do
     :ok =
       Instance.update_creature(zone, unit, fn c ->
@@ -651,6 +734,42 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
     assert_receive {:sent, :server_spell_go, _, _}, 5_000
   end
 
+  # Somebody who sees a unit: keeps the visual updates they are sent.
+  defp viewer do
+    spawn_link(fn ->
+      loop = fn loop, kept ->
+        receive do
+          {:"$gen_cast", {:send_packet, :server_entity_visual_update, data}} ->
+            loop.(loop, [{:server_entity_visual_update, data} | kept])
+
+          {:kept, from} ->
+            send(from, {:kept, Enum.reverse(kept)})
+            loop.(loop, kept)
+
+          _ ->
+            loop.(loop, kept)
+        end
+      end
+
+      loop.(loop, [])
+    end)
+  end
+
+  defp updates(viewer) do
+    send(viewer, {:kept, self()})
+    assert_receive {:kept, kept}, 1_000
+    kept
+  end
+
+  defp visuals([{:server_entity_visual_update, data}]) do
+    {:ok, update, _} =
+      data
+      |> BezgelorProtocol.PacketReader.new()
+      |> BezgelorProtocol.Packets.World.ServerEntityVisualUpdate.read()
+
+    update.item_visuals
+  end
+
   # The living units of a creature that are this player's alone, or nil.
   defp mine(zone, guid, creature_id) do
     units =
@@ -685,6 +804,15 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
       for(%{spell: spell} <- SquirgAttack.quests(), do: {:spell, spell, SquirgAttack.Cast, nil})
   end
 
+  # A player whom nobody can kill: the level 60 soldiers round here do it with one hit (a player has the health of their level,
+  # whatever a test asks for), and the fight with the twin ends with that, as it should.
+  defp come(zone, opts) do
+    guid = enter(zone, connection(), opts)
+    BezgelorWorld.GodMode.set(guid, true)
+    on_exit(fn -> BezgelorWorld.GodMode.set(guid, false) end)
+    guid
+  end
+
   defp character do
     id = 73_000 + System.unique_integer([:positive])
     MemoryStore.reset(id)
@@ -697,10 +825,9 @@ defmodule BezgelorWorld.Zone.SquirgAttackTest do
     id = character()
 
     guid =
-      enter(zone, connection(),
+      come(zone,
         id: id,
         position: @giver_spot,
-        health: 50_000_000,
         character: side.character
       )
 

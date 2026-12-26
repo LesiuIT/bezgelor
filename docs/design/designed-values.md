@@ -9676,8 +9676,12 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
       the player has no squirg.
     - In a world other than the quest's the player has no squirg with them; an enemy player or a soldier the step counts
       wears it at once, for 10 s.
+    - A creature shows the outfit and the weapon an aura puts on it (a DisguiseOutfit row) as item visuals, slot by slot, and no
+      longer once it is dead or under another look: the client draws none from the spell itself (seen in the client). This holds for every
+      creature but one a player used whose own activate spell has such a row without an end (the Wounded Alchemists of 6412, the
+      Wounded Researchers of 8841): nothing would take it off again.
   Where: `scripts/squirg_attack.ex`, `zone/visibility_gates.ex` (46670), `spell/unit.ex`
-  (`shown_to_caster?/2`). Status: designed.
+  (`shown_to_caster?/2`), `BezgelorProtocol.CreatureView.worn/1`. Status: designed.
 - **Dropped and Gone requires using the Stolen Data prop** (quest 6776, report 1686). Both required objectives
   share WorldLocation2 24174, but its marker now credits only locating the XAS leader. The data-recovery objective
   (10588) names event 304, which has no row in the client event table. The captured Stolen Data prop (Creature2

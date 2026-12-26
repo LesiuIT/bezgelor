@@ -276,12 +276,22 @@ defmodule BezgelorWorld.Scripts.SquirgAttack do
            {:cancel_timer, {:back, guid, unit.guid}},
            {:hide_from, guid, unit.guid},
            {:spawn, twin, unit.position,
-            only_for: guid, tag: twin_tag(guid), yaw: elem(unit.rotation, 0)},
+            only_for: guid,
+            tag: twin_tag(guid),
+            yaw: elem(unit.rotation, 0),
+            wears: outfit(run.quest.helm)},
            {:set_flags, who, @twin},
            {:apply_aura, who, run.quest.helm},
            {:engage, who, guid}
          ], %{run | phase: :sits, target: :twin} |> Map.put(:soldier, unit.guid)}
     end
+  end
+
+  # The Creature2OutfitInfo the helm puts on (its DisguiseOutfit row).
+  defp outfit(helm) do
+    Enum.find_value(BezgelorData.Store.get_spell4_effects(helm), fn row ->
+      if row.effectType == 112, do: Map.get(row, :dataBits00)
+    end)
   end
 
   # -- the end of the fight ------------------------------------------------------------------------
