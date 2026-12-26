@@ -95,6 +95,7 @@ defmodule BezgelorWorld.Zone.Instance do
   alias BezgelorWorld.Zone.PlayerPaths
   alias BezgelorWorld.Zone.Discoveries
   alias BezgelorWorld.Zone.ReachLog
+  alias BezgelorWorld.Zone.AirCircles
   alias BezgelorWorld.Zone.SpeedPads
   alias BezgelorWorld.Zone.Summons
   alias BezgelorWorld.Zone.Traps
@@ -7293,6 +7294,8 @@ defmodule BezgelorWorld.Zone.Instance do
 
     if rem(n, @idle_ticks) == 0, do: GroupHooks.report(state)
     state = if rem(n, @resource_ticks) == 0, do: regenerate_resources(state), else: state
+    # Swimmers who come into a circle of air or leave one (Zone.AirCircles), before their breath is looked at.
+    state = AirCircles.tick(state, now, air_circle_ops(now))
     # Swimmers' breath, once a second (Zone.Breath): only players in the water or with a meter.
     state =
       if rem(n, @idle_ticks) == 0,
@@ -7319,6 +7322,22 @@ defmodule BezgelorWorld.Zone.Instance do
     state = TickPhases.finish(state, started_us, t0, t1, t2, t3, t4, t5, t6, t7, t8)
     {:noreply, state}
   end
+
+  defp air_circle_ops(now),
+    do: %{
+      cast: fn state, unit, request ->
+        update_creature_caster(state, unit, &Caster.cast(&1, request, &2, now))
+      end,
+      remove: fn state, guid, cast_id ->
+        aura_action(state, guid, {:remove_auras, guid, {:cast_id, cast_id}, :removed, []})
+      end,
+      show: fn state, guid, %module{} = packet ->
+        with %{connection: connection} <- state.player_info[guid] do
+          {:ok, writer} = module.write(packet, PacketWriter.new())
+          Connection.send_packet(connection, module.opcode(), PacketWriter.to_binary(writer))
+        end
+      end
+    }
 
   defp combat_players(state) do
     for {guid, info} <- state.player_info,

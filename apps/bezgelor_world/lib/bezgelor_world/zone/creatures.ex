@@ -1617,6 +1617,8 @@ defmodule BezgelorWorld.Zone.Creatures do
               casting_until: nil,
               fixate: nil,
               threat_sent: nil,
+              # A pose a script carried it in is over (`CreatureCombat.script_pose/4`, `still: true`).
+              still: nil,
               # Its abilities' timers start again (Zone.CreatureAbilityRotation).
               ability_ready: nil,
               ability_last_at: nil,

@@ -173,9 +173,12 @@ defmodule BezgelorWorld.Zone.HazardsTest do
     end
   end
 
-  test "every standing hazard is shown with the unit, and every standing aura strikes" do
+  test "every standing hazard is shown with the unit, and every standing aura strikes or gives air" do
     standing = for {id, %{standing: true, spell: spell}} <- Hazards.all(), into: %{}, do: {id, spell}
-    assert standing == BezgelorData.StandingAuras.all()
+    air = BezgelorWorld.Zone.AirCircles.units()
+    assert Map.keys(standing) -- air == Map.keys(standing)
+    assert standing == Map.drop(BezgelorData.StandingAuras.all(), air)
+    assert Enum.all?(air, &BezgelorData.StandingAuras.get/1)
   end
 
   # The client draws a TelegraphDamage row with targetTypeFlags 0 or 0x2 and neither 0x1000 nor
