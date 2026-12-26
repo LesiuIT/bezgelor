@@ -694,8 +694,8 @@ defmodule BezgelorWorld.Zone.PlayerQuests do
   # The same flight for the virtual items a use counted (VirtualCollect, 32): the pile of Mudcrawler Bones of "Moodoo
   # Voodoo" (6667) goes, and a gold orb flies from it to the player just after the tracker has moved
   # (https://www.youtube.com/watch?v=RY8AU5eXZic&t=79). Only from a CollectableUnit (Creature2 CreationTypeEnum 8),
-  # whose missile is the orb whatever the item; any other unit's carries the model of an Item2, which a virtual item
-  # does not have. A hidden step's count stays unseen.
+  # as the pile is: the client flies the orb from no other unit. From another it can fly a model it finds for the
+  # virtual item, or a generic one (0x1403da850); sending nothing then is our choice. A hidden step's count stays unseen.
   @collectable_unit 8
   defp virtual_flights(%{guid: looter} = info, creature_id, owner, before)
        when is_integer(owner) and owner > 0 and is_integer(looter) do

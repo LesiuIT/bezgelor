@@ -771,7 +771,7 @@ defmodule BezgelorWorld.Quest.QuestLog do
   What an update adds: a number of units, or `{:kill, creature_id}`, a kill, which is one unit
   except on a dynamic kill objective, where the creature's difficulty sets its per mille
   (`BezgelorWorld.Quest.KillCredit`), or `{:pieces, n}`, a used or broken unit that gives `n` of a virtual item, which is
-  one unit for any other objective (`ObjectiveRules.pieces/1`).
+  one unit for any other objective (`ObjectiveRules.pieces/1`, `BezgelorWorld.Quest.KillDrops.collected_pieces/2`).
   """
   @type progress :: integer() | {:kill, non_neg_integer()} | {:pieces, pos_integer()}
 

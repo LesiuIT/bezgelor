@@ -7,13 +7,14 @@ defmodule BezgelorWorld.Quest.MoodooVoodooTest do
   use BezgelorWorld.ScriptCase, async: false
 
   alias BezgelorProtocol.PacketReader
-  alias BezgelorWorld.Quest.{Info, KillDrops, MemoryStore}
-  alias BezgelorWorld.Zone.Instance
+  alias BezgelorWorld.Quest.{Info, KillDrops, MemoryStore, QuestLog}
+  alias BezgelorWorld.Zone.{Instance, PlayerQuests}
 
   @quest 6667
   @world 51
-  @hollow {1676.6, -958.8, -2239.5}
   @pile 30_959
+  # A pile with no hostile creature near: the nearest stands 44 m away.
+  @quiet_pile {1683.3, -960.0, -2132.2}
   @bonecaller 30_242
   @ripjaw 31_846
   @bones 144
@@ -68,6 +69,52 @@ defmodule BezgelorWorld.Quest.MoodooVoodooTest do
     assert KillDrops.collected_pieces(@bonecaller) == nil
   end
 
+  # A player with one accepted quest, for `PlayerQuests.activated/5`. No character id: nothing is read from the bags.
+  defp info(quest, objectives) do
+    entry = %{id: quest, state: 1, flags: 2, objectives: objectives, checklist: %{}, reset: nil}
+
+    %{
+      guid: 9_001,
+      character: %{id: nil, level: 50, race: 1, class: 1, faction_id: 167},
+      quests: QuestLog.new([entry])
+    }
+  end
+
+  # The counts of `quest` after one use of `creature`, and whether an orb flies.
+  defp use_unit(quest, objectives, creature) do
+    {info, out} = PlayerQuests.activated(info(quest, objectives), creature, nil, nil, 77)
+    {info.quests.quests[quest].objectives, Enum.any?(out, &match?({:player, :server_loot_grant, _}, &1))}
+  end
+
+  test "each use of a pile counts what the row draws" do
+    :rand.seed(:exsss, {6667, 10_482, 144})
+
+    counts =
+      for _ <- 1..60, uniq: true do
+        assert {[pieces, 0, 0, 0], true} = use_unit(@quest, [0, 0, 0, 0], @pile)
+        pieces
+      end
+
+    assert Enum.sort(counts) == [1, 2, 3]
+  end
+
+  test "no orb from a unit that is not a CollectableUnit, nor for a hidden step" do
+    # Ikthian Vent (CreationTypeEnum 10), step 17881 of quest 9374.
+    {:ok, vents} = Info.get(9374)
+    index = Enum.find_index(vents.objectives, &(&1.id == 17_881))
+    zeros = Enum.map(vents.objectives, fn _ -> 0 end)
+    assert {counts, false} = use_unit(9374, zeros, 59_001)
+    assert Enum.at(counts, index) > 0
+
+    # Ravenok Egg (a CollectableUnit), the hidden step 7081 of quest 4975.
+    {:ok, eggs} = Info.get(4975)
+    index = Enum.find_index(eggs.objectives, &(&1.id == 7081))
+    assert Info.hidden?(Enum.at(eggs.objectives, index))
+    zeros = Enum.map(eggs.objectives, fn _ -> 0 end)
+    assert {counts, false} = use_unit(4975, zeros, 19_277)
+    assert Enum.at(counts, index) > 0
+  end
+
   test "a pile counts as it is collected and flies to the player, once", %{id: id} do
     zone =
       start_zone(
@@ -85,7 +132,7 @@ defmodule BezgelorWorld.Quest.MoodooVoodooTest do
       reset: nil
     })
 
-    [pile | _] = creatures_of(zone, @pile, @hollow)
+    [pile] = creatures_of(zone, @pile, @quiet_pile, 4.0)
     unit = pile.entity.guid
 
     guid =
@@ -98,7 +145,8 @@ defmodule BezgelorWorld.Quest.MoodooVoodooTest do
     collect_packets(300)
 
     Instance.activate_unit(zone, guid, unit)
-    packets = collect_packets(4_500)
+    assert eventually(fn -> hd(objectives(id)) > 0 end, 8_000)
+    packets = collect_packets(1_500)
 
     assert [pieces, 0, 0, 0] = objectives(id)
     assert pieces in 1..3

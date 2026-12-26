@@ -127,7 +127,8 @@ defmodule BezgelorWorld.Spell.Caster do
   global cooldown channel, the latest press wins) and cast when the global
   cooldown ends, instead of being rejected. The client expects this: it sends casts its own check reports as
   Queued (CastResult 0x13D). NexusForever rejects them (SpellGlobalCooldown), which the
-  client shows as "You can't do that yet". A held key is pressed again by the zone
+  client shows as "You can't do that yet". The exceptions here, refused the same way, are an item use and a press of a
+  spell whose own window is open (`window_open?/2`). A held key is pressed again by the zone
   (`Zone.Instance`, `:held_cast`): the client sends only the key going down and coming
   up.
 
@@ -710,11 +711,12 @@ defmodule BezgelorWorld.Spell.Caster do
         ])
 
       # An item use is refused on the global cooldown, not queued: the item is
-      # consumed when the cast executes (BezgelorWorld.ItemUse).
+      # consumed when the cast executes (BezgelorWorld.ItemUse). So is a press of the ability whose
+      # own window is open (`window_open?/2`).
       {:error, @cast_result_spell_global_cooldown, channel} ->
         log_refused(unit, request, "global cooldown (channel #{inspect(channel)})")
 
-        if Map.get(request, :refuse_on_global_cooldown, false) do
+        if Map.get(request, :refuse_on_global_cooldown, false) or window_open?(caster, request) do
           spell4_id = Map.get(request, :spell4_id, 0)
 
           release_parents(caster, [request], [
@@ -1575,6 +1577,20 @@ defmodule BezgelorWorld.Spell.Caster do
         ]
 
     {%{caster | queued: Map.put(caster.queued, channel, request)}, actions}
+  end
+
+  # Is the window (ClientSideInteraction) of the pressed ability itself open? Its press would restart it, as it does
+  # after the global cooldown. Kept and cast as the cooldown ends, it could restart the window after the player had
+  # stopped pressing and throw away the taps made since. In a retail recording a press inside the cooldown shows "You
+  # cannot do that yet" and the window goes on (https://www.youtube.com/watch?v=RY8AU5eXZic&t=520). That the server
+  # refuses a press the client does send is our choice (docs/design/designed-values.md).
+  defp window_open?(caster, request) do
+    spell4_id = Map.get(request, :spell4_id)
+
+    is_integer(spell4_id) and
+      Enum.any?(caster.pending, fn {_id, cast} ->
+        Map.get(cast, :csi) == :waiting and cast.spell4.id == spell4_id
+      end)
   end
 
   defp pending_spell4_id(%{spell4: %{id: id}}), do: id
