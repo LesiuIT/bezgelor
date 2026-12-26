@@ -277,7 +277,12 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
 
       # Drusera waits below the floor already, where nobody can talk to her.
       if placed? do
-        trigger(zone, "OpeningDoors", :on_timer, [{:scene, player}, [{0, :unnamed}]])
+        # (the scene's first step is too soon to be held: by hand as well, she would be there twice)
+        assert eventually(
+                 fn -> private(zone, @drusera, position(@meeting), 30.0, player) != [] end,
+                 3_000
+               )
+
         assert [below] = private(zone, @drusera, position(@meeting), 30.0, player)
         assert elem(below.entity.position, 1) < elem(position(@meeting), 1) - 15
         Instance.entity_interact(zone, player, below.entity.guid)
@@ -1153,9 +1158,10 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
 
     # Simply returning to the lab is not the escape and awards nothing.
     player = through_pad(zone, player, conn, "out", @lab_pad, quest)
+    # (first of all: 250 ms later the lanes are laid out, and the zone keeps its last 100 actions only)
+    assert_action(zone, {:apply_aura, ^player, 72_924})
     assert_event_started()
     assert_objective(1770, 1)
-    assert_action(zone, {:apply_aura, ^player, 72_924})
     assert_lab_scene(zone, player, other)
     assert_action(zone, {:timer, {:lab_hazard, :escape, ^player}, _, _})
 
@@ -1414,8 +1420,14 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
   defp introduce(zone, player) do
     if private(zone, @drusera, position(@meeting), 1.0, player) == [] do
       find_actor(zone, @apparition, @meeting, player)
+      [unnamed | rest] = scene_steps(player, :intro)
 
-      for {_, step} <- scene_steps(player, :intro),
+      # The scene's own first step lays her down once: unless it has run, it is played with those after it, whose
+      # timer takes the place of its own.
+      if private(zone, @drusera, position(@meeting), 30.0, player) == [],
+        do: trigger(zone, "OpeningDoors", :on_timer, [{:scene, player}, [unnamed | rest]])
+
+      for {_, step} <- rest,
           do: trigger(zone, "OpeningDoors", :on_timer, [{:scene, player}, [{0, step}]])
     end
   end
