@@ -78,8 +78,8 @@ defmodule BezgelorWorld.Scripts.SecretRock do
     @moduledoc """
     Merciless Mek (34862) in his lab, the kill step of both quests. What he shouts as a fight starts and as he dies are
     the texts of his Creature2ActionText row (532, each with a chance of 100 %), in a speech bubble; the recordings of
-    `BezgelorWorld.Scripts.SecretRock` have "Ain't nothin' wrong with a little slush, ye blasted lubber!" and "Ye
-    meddlin' scum...". The row's lines over a player he killed are `Victim`'s.
+    `BezgelorWorld.Scripts.SecretRock` have 385665 as the fight starts and 385667 as he dies. The row's lines over a
+    player he killed are `Victim`'s.
 
     He walks about his lab: he stands in two places 8 m apart as the two recordings come to him, and Jabbithole's 67
     sightings lie round the kill step's marker, all but one within 8 m of it. The round, its speed and its rests are
