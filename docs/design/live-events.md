@@ -376,6 +376,9 @@ A script can lay a plug of its own in an open world, for as long as it says (`{:
 its supplies are gathered and World 1259 after that. Such a row is in no file of live events and has no
 safe spots. It can name the rectangle of its own floors (`floors`): whoever still stands there 0.9 s after it went, more than 0.5 m above the ground of the terrain file, is set
 down on that ground by the full world change; who jumped or walked off falls by itself, and so does who comes in up there later.
+The client keeps no collision of a plug that went: a walk over the place of a lifter and of the stairs is level again after the change of looks
+and after the end (heights read on 2026-12-26). Who stands still on a prop as one look takes the other's place stays at that height until the
+next stride, and is not moved: a prop of the new look can stand below.
 
 ## Virtual item objectives (types 22, 28 and 2)
 
