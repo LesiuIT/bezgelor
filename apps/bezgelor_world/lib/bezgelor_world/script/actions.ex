@@ -123,7 +123,8 @@ defmodule BezgelorWorld.Script.Actions do
       nearest to where the creature stands, and it stays at the end (the hologram of `BezgelorWorld.Scripts.RoseForgotten`)
     * `{:pose, who, [{ms, position, look}]}` - a scene's track (`BezgelorWorld.Script.Scene`): one
       sample puts it at the position looking at the point; several are one motion through them;
-      `{:pose, who, samples, :still}` carries it (no movement animation of its own)
+      `{:pose, who, samples, :still}` carries it (no movement animation of its own);
+      `{:pose, who, samples, :off_ground}` has it run at the heights given, over a drop too
     * `{:stop, who}`
     * `{:pause_patrol, who, ms}` - stand still for `ms`, then walk on along the patrol
     * `{:stop_casting, who}` - the casts it has under way stop (ServerSpellFinish to its viewers, nothing more lands)

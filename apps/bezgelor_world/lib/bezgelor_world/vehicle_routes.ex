@@ -53,6 +53,10 @@ defmodule BezgelorWorld.VehicleRoutes do
   # for one line and 12 to 20 s for two (Spline2Node `delay`).
   @next_line_ms 8_000
 
+  # A whirl that took its rider in the air stands this long with them where it ends (the recording of 7414: 9:42.2 to
+  # 9:43.2).
+  @whirl_stands_ms 1_000
+
   @doc """
   The taxi flight (`BezgelorProtocol.TaxiFlight.start/2`) for riding `unit`, a world vehicle
   of Creature2 `creature_id` in world `world_id` (`%{position, rotation, display_info,
@@ -80,9 +84,10 @@ defmodule BezgelorWorld.VehicleRoutes do
           vehicle_id: vehicle_id,
           display_info: Map.get(unit, :display_info) || 0,
           faction: Map.get(unit, :faction) || 0,
-          passenger_spell4_id: nil,
+          passenger_spell4_id: route[:passenger_spell4_id],
           kind: :quest_vehicle,
-          park_ms: if(route[:taken_in_air] == true, do: 0)
+          park_ms: if(route[:taken_in_air] == true, do: 0),
+          set_down_ms: if(route[:taken_in_air] == true, do: @whirl_stands_ms)
         }
       }
     else

@@ -21,6 +21,8 @@ defmodule BezgelorWorld.Quest.WhatGoesUpTest do
   @head 43_061
   @body 43_062
   @freefall 58_809
+  # Spell4 "Q7414 - Freefall": the white whirl round the rider.
+  @whirl 69_791
   # Whirlygig on the peak (WorldLocation2 34882) and his head in Area 77 (28766).
   @giver_at {1821.441, -385.873, 3183.037}
   @head_at {1663.78, -818.608, 2916.15}
@@ -64,7 +66,9 @@ defmodule BezgelorWorld.Quest.WhatGoesUpTest do
                  creature_id: @freefall,
                  vehicle_id: 537,
                  display_info: 27_492,
-                 park_ms: 0
+                 park_ms: 0,
+                 set_down_ms: 1_000,
+                 passenger_spell4_id: @whirl
                }
              } = flight
 
@@ -252,10 +256,14 @@ defmodule BezgelorWorld.Quest.WhatGoesUpTest do
       assert copy.spawn_def.only_for == guid
 
       assert_action(zone, {:say, ^leaper, {:text_id, 396_786}}, 7_000)
+      assert_action(zone, {:emote, ^leaper, 60, :silent}, 3_000)
+      # (the arms end as he leaps)
+      assert_action(zone, {:stand_state, ^leaper, 0}, 4_000)
 
       assert_action(
         zone,
-        {:pose, ^leaper, [{0, {1805.5, _, _}, _}, _, {1_300, {1800.0, -392.0, 3147.0}, _}]},
+        {:pose, ^leaper,
+         [{0, {1810.5, -386.4, 3149.1}, _}, _, _, _, {1_300, {1800.0, -392.0, 3147.0}, _}], :off_ground},
         4_000
       )
 
@@ -335,6 +343,10 @@ defmodule BezgelorWorld.Quest.WhatGoesUpTest do
     test "is gone as its rider gets off, where another quest vehicle stays parked" do
       assert TaxiVehicle.vanish_ms(%{kind: :quest_vehicle, park_ms: 0}) == 0
       assert TaxiVehicle.vanish_ms(%{kind: :quest_vehicle, park_ms: nil}) > 0
+      assert TaxiVehicle.landing_waits(%{kind: :quest_vehicle, set_down_ms: 1_000}, 0) == {0, 1_000}
+
+      assert TaxiVehicle.landing_waits(%{kind: :quest_vehicle, set_down_ms: nil}, 0) ==
+               {0, TaxiVehicle.route_set_down_ms()}
     end
   end
 

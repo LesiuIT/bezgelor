@@ -67,7 +67,8 @@ A vehicle that takes its rider in the air (`taken_in_air`): a Taxi with a passen
 and whose internal description names a quest with a VirtualCollect step (QuestObjective type 22, which the server
 counts by itself). The step's marker stands for the vehicle: the record is the best spline from it, `at` is that
 spline's first travelled node, and a script puts the player in it there. The spline's own times (`speed` -1) when they
-are not its nodes' distances. One of them has such a spline: 58809 "Freefall - Q7414 - Malgrave", for "Leap from the top of
+are not its nodes' distances. `passenger_spell4_id` is the Spell4 that has the vehicle's own tags in its description
+("Q7414 - Freefall - Malgrave - 2 - RBG - Tier 1"): the rider's look on the way. One of them has such a spline: 58809 "Freefall - Q7414 - Malgrave", for "Leap from the top of
 Scourwind Peak" (13779): 20031 starts 23 m under the marker and ends beside the receiver, 25.6 s, as a recording of the
 ride shows it (docs/design/designed-values.md, "What Goes Up...: the leap from Scourwind Peak").
 
@@ -217,6 +218,7 @@ class Tables:
         for i in range(1, 5):
             for c in load(d, 'creatures_part%d.json' % i):
                 self.creatures[c['ID']] = c
+        self.spells = load(d, 'spells.json')
         self.vehicles = {v['ID']: v for v in load(d, 'UnitVehicle.json')}
         self.models = {m['ID']: m for m in load(d, 'Creature2ModelInfo.json')}
         self.spawns = []
@@ -401,6 +403,17 @@ def last_heading(points):
     return 0.0
 
 
+def tags(description):
+    return {part.strip().lower() for part in (description or '').split(' - ')}
+
+
+def rider_spell(t, cid):
+    """The one Spell4 whose description has every tag of creature `cid`'s, or None."""
+    wanted = tags(t.creatures[cid].get('description'))
+    found = [s['id'] for s in t.spells if wanted <= tags(s.get('description'))]
+    return found[0] if len(found) == 1 else None
+
+
 def taken_in_air(t, spawned, boarded):
     """The routes of the vehicles that take their rider in the air (see the docstring)."""
     out = []
@@ -418,6 +431,7 @@ def taken_in_air(t, spawned, boarded):
                         continue
                     s = found[0]
                     seconds = own_seconds(t.nodes[s['spline_id']])
+                    spell = rider_spell(t, cid)
                     out.append({
                         'creature_id': cid, 'world_id': world, 'quest_id': qid, 'objective_id': oid,
                         'at': [r(v) for v in s['points'][0]],
@@ -426,13 +440,15 @@ def taken_in_air(t, spawned, boarded):
                         'destination': [r(v) for v in ground_under(t, world, s['last'])],
                         'destination_yaw': r(last_heading(s['points']), 4),
                         **({'speed': OWN_TIMES, 'ground': False} if seconds else {}),
+                        **({'passenger_spell4_id': spell} if spell else {}),
                         'provenance': 'derived',
                         'basis': ('No spawn: its description names quest %d. Spline2 %d, which nothing else uses, starts '
                                   '%.1f m from the step\'s marker (WorldLocation2 %d), %.1f m under it, and ends %.1f m from '
                                   '%s (WorldLocation2 %d), %.0f m of travel%s.'
                                   % (qid, s['spline_id'], s['start'], wid, at[1] - s['points'][0][1], s['end'], s['goal'],
                                      s['goal_wl'], length(s['points']),
-                                     ' in %.1f s by its nodes\' own times' % seconds if seconds else '')),
+                                     ' in %.1f s by its nodes\' own times' % seconds if seconds else '')
+                                  + (' Its rider has Spell4 %d, which has the same tags.' % spell if spell else '')),
                     })
     return out
 
@@ -638,7 +654,7 @@ def build(d, terrain_dir, report=False):
                      'instead; `destination`: where the rider is set down, facing `destination_yaw`; '
                      '`let_off_event`: the spline\'s numbered node where the rider is let off in the air, over `destination`; `at`: the '
                      'vehicle the route starts from; `taken_in_air`: no such vehicle stands anywhere, a script puts the '
-                     'player in it there, in the air; `speed`: the vehicle model\'s own (runLand on the `ground`, '
+                     'player in it there, in the air; `passenger_spell4_id`: the spell the rider has on the way; `speed`: the vehicle model\'s own (runLand on the `ground`, '
                      'runAir in the air), else the taxi speed; `lines`: the LocalizedText ids the vehicle says at the '
                      'spline\'s numbered nodes (Spline2Node eventId). Flown with the taxi\'s takeoff and landing '
                      '(docs/design/designed-values.md, "Quest vehicles fly a route").'),

@@ -46,20 +46,20 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
   @to_the_jump 396_785
   @follow_me 396_786
 
-  # The nodes of Spline2 12991 he passes: the rock (its numbered node), the way along the edge, the edge, the leap.
+  # The nodes of Spline2 12991 he passes: the rock (its numbered node), the way along the edge to where he stands on
+  # it, and the leap, which goes up a little before it goes down.
   @rock {1826.9, -382.8, 3158.9}
-  @along [
-    {1821.2, -383.3, 3156.0},
-    {1814.7, -385.0, 3151.7},
-    {1810.5, -386.4, 3149.1},
+  @along [{1821.2, -383.3, 3156.0}, {1814.7, -385.0, 3151.7}, {1810.5, -386.4, 3149.1}]
+  @leap [
     {1808.6, -385.7, 3147.4},
-    {1805.5, -385.2, 3147.2}
+    {1805.5, -385.2, 3147.2},
+    {1802.7, -387.1, 3147.8},
+    {1800.0, -392.0, 3147.0}
   ]
-  @leap [{1802.7, -387.1, 3147.8}, {1800.0, -392.0, 3147.0}]
 
   @scene [
     {200, :to_the_jump},
-    {400, :hide_giver},
+    {200, :hide_giver},
     {800, :to_the_rock},
     {4_000, :to_the_edge},
     {5_900, :follow_me},
@@ -71,9 +71,9 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
   @run_to_edge_ms 2_300
   @leap_ms 1_300
 
-  # The arms that go round on the edge: Emotes 218 holds Default_MeleeTelegraph_Loop_02, a loop of 333 ms, the
-  # recording's beat; it is ended as he leaps, or he would fall with it.
-  @arms 218
+  # The arms that go round on the edge: Emotes 60 holds Default_MeleeTelegraph_Loop_01 (666 ms, an arm to each side in
+  # turn), of the model's animations the one the recording shows; it is ended as he leaps, or he would fall with it.
+  @arms 60
 
   # A timer of its own, not `update/2`: a zone with a script that wants every tick never rests (`Zone.EmptyZone`).
   @impl true
@@ -99,7 +99,7 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
 
       [
         {:spawn, @whirlygig, giver.position,
-         only_for: player, tag: {:leaper, player}, yaw: yaw, keep_height: true},
+         only_for: player, tag: {:leaper, player}, yaw: yaw},
         {:set_flags, leaper(player), %{passive: true, invulnerable: true, stationary: true}}
         | for(
             {ms, step} <- @scene,
@@ -141,8 +141,12 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
     end
   end
 
-  def on_timer({:to_the_edge, _}, %{player: player}, _ctx),
-    do: [{:pose, leaper(player), run([@rock | @along], @run_to_edge_ms)}]
+  # (on the edge he looks along the way he will leap)
+  def on_timer({:to_the_edge, _}, %{player: player}, _ctx) do
+    {ms, edge, _look} = [@rock | @along] |> run(@run_to_edge_ms) |> List.last()
+    samples = run([@rock | @along], @run_to_edge_ms) ++ [{ms + 150, edge, level(hd(@leap), edge)}]
+    [{:pose, leaper(player), samples}]
+  end
 
   def on_timer({:follow_me, _}, %{player: player}, _ctx),
     do: [{:say, leaper(player), {:text_id, @follow_me}}]
@@ -151,7 +155,7 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
     do: [{:emote, leaper(player), @arms, :silent}]
 
   def on_timer({:leap, _}, %{player: player}, _ctx),
-    do: [{:stand_state, leaper(player), 0}, {:pose, leaper(player), run([List.last(@along) | @leap], @leap_ms)}]
+    do: [{:stand_state, leaper(player), 0}, {:pose, leaper(player), run([List.last(@along) | @leap], @leap_ms), :off_ground}]
 
   def on_timer({:gone, _}, %{player: player}, ctx) do
     if Context.quest_state(ctx, player, @quest) == @accepted,

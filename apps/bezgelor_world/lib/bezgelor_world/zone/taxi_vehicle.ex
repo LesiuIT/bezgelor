@@ -106,6 +106,7 @@ defmodule BezgelorWorld.Zone.TaxiVehicle do
           required(:stand_state) => non_neg_integer(),
           required(:kind) => kind(),
           optional(:park_ms) => non_neg_integer() | nil,
+          optional(:set_down_ms) => non_neg_integer() | nil,
           optional(:landing) => %{position: tuple(), rotation: tuple() | nil}
         }
 
@@ -169,6 +170,7 @@ defmodule BezgelorWorld.Zone.TaxiVehicle do
       passenger_spell4_id: Map.get(vehicle, :passenger_spell4_id),
       kind: Map.get(vehicle, :kind) || :taxi,
       park_ms: Map.get(vehicle, :park_ms),
+      set_down_ms: Map.get(vehicle, :set_down_ms),
       position: player.position,
       rotation: player.rotation || {0.0, 0.0, 0.0},
       # The takeoff below.
@@ -225,9 +227,12 @@ defmodule BezgelorWorld.Zone.TaxiVehicle do
   @doc """
   `landing_waits/1` for `taxi`. A quest vehicle's model has no taxi landing to
   wait for: `set_down/1` as it touches down, and the passenger off
-  `route_set_down_ms/0` later.
+  its own `set_down_ms`, else `route_set_down_ms/0`, later.
   """
   @spec landing_waits(t(), non_neg_integer()) :: {non_neg_integer(), non_neg_integer()}
+  def landing_waits(%{kind: :quest_vehicle, set_down_ms: ms}, descent_ms) when is_integer(ms),
+    do: {descent_ms, descent_ms + ms}
+
   def landing_waits(%{kind: :quest_vehicle}, descent_ms),
     do: {descent_ms, descent_ms + route_set_down_ms()}
 
