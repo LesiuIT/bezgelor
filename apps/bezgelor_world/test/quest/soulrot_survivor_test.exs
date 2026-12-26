@@ -20,7 +20,7 @@ defmodule BezgelorWorld.Quest.SoulrotSurvivorTest do
   alias BezgelorWorld.Handler.QuestHandler.CastObjectiveAbility
   alias BezgelorWorld.Quest.{Abilities, MemoryStore, QuestLog}
   alias BezgelorWorld.Test.SpellPacketDecode
-  alias BezgelorWorld.Zone.{Creatures, Instance}
+  alias BezgelorWorld.Zone.{Creatures, Hazards, Instance}
 
   @quest 7907
   @objective 14_193
@@ -52,7 +52,8 @@ defmodule BezgelorWorld.Quest.SoulrotSurvivorTest do
   test "the data: the canister's aura is the quest's Soulrot Mist, a 5 m circle that ticks every 500 ms" do
     assert StandingAuras.get(@canister) == @aura
     assert [%{id: @circle, param00: 5.0}] = Store.get_spell4_telegraphs(@aura)
-    assert Enum.any?(Store.get_spell4_effects(@aura), &(&1.effectType == 8 and &1.tickTime == 500))
+    assert [%{tickTime: 500}] = Enum.filter(Store.get_spell4_effects(@aura), &(&1.effectType == 8))
+    assert %{spell: @aura, every_ms: 500, reach: 5.0} = Hazards.all()[@canister]
   end
 
   test "the grenade is on the quest tracker", %{character: character} do
