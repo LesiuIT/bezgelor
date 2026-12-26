@@ -1093,7 +1093,7 @@ defmodule BezgelorWorld.Zone.PlayerQuests do
   defp credit_unit(info, kind, creature_id, match?, unit_key, checklist_bit) do
     # A kill carries its creature: a dynamic kill objective weighs it by the creature's
     # rank, its XpMultiplier (`BezgelorWorld.Quest.KillCredit`); everything else counts it as 1, but for a used
-    # object that holds several of a virtual item (`ObjectiveRules.pieces/1`, `KillDrops.collected_pieces/2`).
+    # object that holds several (`ObjectiveRules.pieces/1`, `KillDrops.collected_pieces/2`).
     progress = if kind == :kill, do: {:kill, creature_id}, else: use_progress(creature_id)
 
     result =
@@ -3037,6 +3037,9 @@ defmodule BezgelorWorld.Zone.PlayerQuests do
   the Caretaker with its last line over it.
   """
   @spec kept_when_used?(non_neg_integer()) :: boolean()
+  # The Fence Control Panels and Kendra's cage of "Leave No Man Behind" (4799): in the recording of the quest the used
+  # panels stay lit at their pens and the cage stays, open (its Creature2 animation priorities read the step).
+  def kept_when_used?(creature_id) when creature_id in [22_429, 17_917], do: true
   def kept_when_used?(creature_id), do: creature_id in @kept_when_used
 
   @doc """
