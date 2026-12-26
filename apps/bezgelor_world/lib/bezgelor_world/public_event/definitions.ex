@@ -61,7 +61,7 @@ defmodule BezgelorWorld.PublicEvent.Definitions do
     * `yields` - `%{objective_id => [creature ids]}`: units whose use or kill yields the virtual items of a VirtualCollect
       or VirtualItemDeposit objective that names no source of its own (no TargetGroup, no creature in its text:
       Pikefall's Expedition Supplies).
-    * `end_reward` - what the event pays on top of the general reward, by medal, as data:
+    * `end_reward` - what the event pays in place of the general reward's credits and item, by medal, as data:
       `%{medals: %{tier => [reward]}, objectives: %{objective_id => [reward]}}`; a member who earned the medal gets its rewards, and
       those of each named objective that succeeded (a bonus). A reward is `{:gear, quality}` (an item for the class, in
       place of the general reward's drawn one), `{:item, item_id, count}` or `{:currency, id, amount}`.

@@ -156,7 +156,10 @@ defmodule BezgelorWorld.Quest.PublicEventZonePayTest do
     await_packet(:server_public_event_end)
     await_packet(:server_experience_gained)
 
+    # A line in the loot chat for the sum, and no credits.
+    await_packet(:server_channel_update_loot)
     assert Map.get(Inventory.money(id), 2, 0) == 2130
+    assert Map.get(Inventory.money(id), @credits, 0) == 0
     items = Inventory.get_items(id, :bag)
 
     assert items |> Enum.filter(&(&1.item_id == 83_755)) |> Enum.map(& &1.quantity) |> Enum.sum() ==

@@ -1159,6 +1159,8 @@ defmodule BezgelorWorld.Zone.PublicEvents do
   defp apply_out(state, _id, [], _effect), do: state
 
   defp apply_out(state, id, out, effect) do
+    {out, late} = Enum.split_with(out, &(not own_reward?(state, id, &1)))
+
     {state, transitions} =
       Enum.reduce(out, {state, []}, fn item, {state, ts} ->
         apply_item(state, id, item, ts, effect)
@@ -1167,6 +1169,11 @@ defmodule BezgelorWorld.Zone.PublicEvents do
     transitions = Enum.reverse(transitions)
     state = log_transitions(state, id, transitions)
     state = ScriptHooks.public_event_transitions(state, id, transitions, effect)
+
+    {state, _} =
+      Enum.reduce(late, {state, []}, fn item, {state, ts} ->
+        apply_item(state, id, item, ts, effect)
+      end)
 
     if Enum.any?(transitions, &match?({:finished, _}, &1)),
       do: finished(state, id, transitions),
@@ -1256,10 +1263,11 @@ defmodule BezgelorWorld.Zone.PublicEvents do
     looter = BezgelorWorld.Loot.Roller.looter(character)
     rand = BezgelorWorld.Loot.Seed.rand({:event_reward, id, class})
 
-    gear =
+    {pay, gear} =
       case own_rewards(state, id, tier) do
-        [] -> Rewards.loot(:event, tier, level, looter, rand)
-        rewards -> Rewards.own(rewards, level, looter, rand)
+        [] -> {Rewards.for_event(tier, level), Rewards.loot(:event, tier, level, looter, rand)}
+        # An event with a reward of its own pays no credits beside it, but the experience.
+        rewards -> {Rewards.experience(tier, level), Rewards.own(rewards, level, looter, rand)}
       end
 
     # Housing decor of the content's end chest, and an expedition's supplies (Loot.DecorFinds).
@@ -1271,7 +1279,7 @@ defmodule BezgelorWorld.Zone.PublicEvents do
           tier
         )
 
-    actions = Rewards.for_event(tier, level) ++ gear ++ decor
+    actions = pay ++ Rewards.told(gear) ++ decor
 
     Logger.info(
       "[PublicEvent] Character #{character_id} completed #{name(id)} (#{id}): tier #{tier}, contribution #{contribution}",
@@ -1304,6 +1312,13 @@ defmodule BezgelorWorld.Zone.PublicEvents do
     state = prime_steps(state, id, guid, effect)
     {content_steps(state, id, guid, tier, effect), ts}
   end
+
+  # A reward of the event's own comes after what its script does at the end: "Loftite" Pike's thanks stand in the chat
+  # above it (https://www.youtube.com/watch?v=FvQvL8ZhxFo&t=492).
+  defp own_reward?(state, id, {:reward, _guid, _character, _tier, _contribution}),
+    do: match?(%{definition: %{end_reward: %{medals: _}}}, get(state).events[id])
+
+  defp own_reward?(_state, _id, _item), do: false
 
   # What the event's own definition pays at this medal (`end_reward`), and for its objectives that succeeded.
   defp own_rewards(state, id, tier) do

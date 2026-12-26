@@ -181,8 +181,23 @@ defmodule BezgelorWorld.Quest.PikefallExpeditionTest do
       assert eventually(fn -> objective(zone, @beast_step) == :active end, 5_000)
 
       # The Stalagmight dies: the camp goes, the carts come up the road, and all are back where they were.
+      # Who stands on a drill platform is set down on the ground; who jumps off as it goes is not moved.
+      platform = {2813.5, -960.27, -3762.5}
+      jumper = enter(zone, connection(), id: 7_735, position: platform, character: [level: 9])
+      Instance.player_moved(zone, guid, platform, {0.0, 0.0, 0.0})
+      assert eventually(fn -> state(zone).entities[guid].position == platform end, 3_000)
+
+      assert eventually(
+               fn -> plugs_of(zone, jumper) == [1_259] and plugs_of(zone, guid) == [1_259] end,
+               3_000
+             )
+
       act(zone, {:advance, @event, @beast_step, 1})
+      Instance.player_moved(zone, jumper, {2813.5, -962.0, -3763.0}, {0.0, 0.0, 0.0})
       assert eventually(fn -> not running(zone) end, 5_000)
+      assert_receive {:teleport_to, %{world_id: @world, position: {2813.5, y, -3762.5}}}, 4_000
+      assert_in_delta y, -964.83, 0.1
+      refute_receive {:teleport_to, %{position: {_, _, -3763.0}}}, 1_500
       assert plug(zone) == nil
       assert near(zone, @drill) == [] and near(zone, @platform) == []
       # Those deployed a moment ago as well.
@@ -303,6 +318,9 @@ defmodule BezgelorWorld.Quest.PikefallExpeditionTest do
       assert script_errors(zone) == []
     end
   end
+
+  defp plugs_of(zone, guid),
+    do: for(%{plug_id: id} <- state(zone).player_info[guid][:live_plugs] || [], do: id)
 
   defp act(zone, request), do: assert(:ok = activity(zone, request))
   defp near(zone, id), do: creatures_of(zone, id, {2850.0, -967.0, -3820.0}, 250.0)
