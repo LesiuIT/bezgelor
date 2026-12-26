@@ -183,6 +183,35 @@ defmodule BezgelorWorld.Quest.AvrasLairRoomsTest do
       assert length(for g <- guards, elem(g.entity.position, 0) > 4480, do: g) == 16
       assert [_] = creatures_of(ctx.zone, 22_264, {4526.5, -1069.0, -1168.5}, 3.0)
     end
+
+    test "the captives and the scanner bots of the first hall go along the client's paths", ctx do
+      hall = {4527.0, -1066.0, -1185.0}
+
+      units =
+        for id <- [22_078, 22_104, 22_106, 22_107, 22_108, 22_261, 22_262, 22_032],
+            unit <- creatures_of(ctx.zone, id, hall, 45.0),
+            do: unit
+
+      assert length(units) == 9
+
+      enter(ctx.zone, connection(), id: 73_008, position: hall, character: [level: 24])
+      guids = MapSet.new(units, & &1.entity.guid)
+
+      where = fn ->
+        for id <- Enum.uniq(Enum.map(units, & &1.entity.creature_id)),
+            unit <- creatures_of(ctx.zone, id, hall, 45.0),
+            unit.entity.guid in guids,
+            into: %{},
+            do: {unit.entity.guid, unit.entity.position}
+      end
+
+      before = where.()
+
+      assert eventually(
+               fn -> Enum.all?(where.(), fn {guid, at} -> at != before[guid] end) end,
+               10_000
+             )
+    end
   end
 
   test "the scripts are bound to Whitevale's map and to the rooms' people" do

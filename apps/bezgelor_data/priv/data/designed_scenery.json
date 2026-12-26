@@ -3964,6 +3964,265 @@
    "keep_height": true
   },
   {
+   "world_id": 51,
+   "entity_type": 0,
+   "creature_id": 22078,
+   "position": [
+    4542.675,
+    -1066.132,
+    -1164.538
+   ],
+   "rotation": [
+    2.063161,
+    0.0,
+    0.0
+   ],
+   "area_id": 1117,
+   "display_info": 25769,
+   "outfit_info": 9041,
+   "faction1": 170,
+   "faction2": 170,
+   "level": 13,
+   "respawn_time_ms": 60000,
+   "quest_id": 0,
+   "role": "scenery",
+   "patrol_path_id": 6197,
+   "patrol_mode": 2,
+   "patrol_speed": 3.0,
+   "basis": "Which of them goes which way is a guess, in the order of the ids, and so is the pace (3 m/s, as the captured Black Hoods Assistant of the lair). Dominion Captive of Avra's Lair ('Avra's Lair Flavor'; GitHub #3576), in no capture: the client has seven of them without a place and seven closed paths (Spline2 6197 to 6199 and 6203 to 6206) in the corners of the lair's first hall.",
+   "provenance": "guess"
+  },
+  {
+   "world_id": 51,
+   "entity_type": 0,
+   "creature_id": 22104,
+   "position": [
+    4511.042,
+    -1066.171,
+    -1166.017
+   ],
+   "rotation": [
+    2.508811,
+    0.0,
+    0.0
+   ],
+   "area_id": 1117,
+   "display_info": 25897,
+   "outfit_info": 9041,
+   "faction1": 170,
+   "faction2": 170,
+   "level": 13,
+   "respawn_time_ms": 60000,
+   "quest_id": 0,
+   "role": "scenery",
+   "patrol_path_id": 6198,
+   "patrol_mode": 2,
+   "patrol_speed": 3.0,
+   "basis": "Which of them goes which way is a guess, in the order of the ids, and so is the pace (3 m/s, as the captured Black Hoods Assistant of the lair). Dominion Captive of Avra's Lair ('Avra's Lair Flavor'; GitHub #3576), in no capture: the client has seven of them without a place and seven closed paths (Spline2 6197 to 6199 and 6203 to 6206) in the corners of the lair's first hall.",
+   "provenance": "guess"
+  },
+  {
+   "world_id": 51,
+   "entity_type": 0,
+   "creature_id": 22106,
+   "position": [
+    4528.229,
+    -1065.957,
+    -1210.139
+   ],
+   "rotation": [
+    0.767575,
+    0.0,
+    0.0
+   ],
+   "area_id": 1117,
+   "display_info": 29399,
+   "outfit_info": 9041,
+   "faction1": 170,
+   "faction2": 170,
+   "level": 13,
+   "respawn_time_ms": 60000,
+   "quest_id": 0,
+   "role": "scenery",
+   "patrol_path_id": 6199,
+   "patrol_mode": 2,
+   "patrol_speed": 3.0,
+   "basis": "Which of them goes which way is a guess, in the order of the ids, and so is the pace (3 m/s, as the captured Black Hoods Assistant of the lair). Dominion Captive of Avra's Lair ('Avra's Lair Flavor'; GitHub #3576), in no capture: the client has seven of them without a place and seven closed paths (Spline2 6197 to 6199 and 6203 to 6206) in the corners of the lair's first hall.",
+   "provenance": "guess"
+  },
+  {
+   "world_id": 51,
+   "entity_type": 0,
+   "creature_id": 22107,
+   "position": [
+    4509.011,
+    -1066.059,
+    -1203.994
+   ],
+   "rotation": [
+    -1.000312,
+    0.0,
+    0.0
+   ],
+   "area_id": 1117,
+   "display_info": 26143,
+   "outfit_info": 9041,
+   "faction1": 170,
+   "faction2": 170,
+   "level": 13,
+   "respawn_time_ms": 60000,
+   "quest_id": 0,
+   "role": "scenery",
+   "patrol_path_id": 6203,
+   "patrol_mode": 2,
+   "patrol_speed": 3.0,
+   "basis": "Which of them goes which way is a guess, in the order of the ids, and so is the pace (3 m/s, as the captured Black Hoods Assistant of the lair). Dominion Captive of Avra's Lair ('Avra's Lair Flavor'; GitHub #3576), in no capture: the client has seven of them without a place and seven closed paths (Spline2 6197 to 6199 and 6203 to 6206) in the corners of the lair's first hall.",
+   "provenance": "guess"
+  },
+  {
+   "world_id": 51,
+   "entity_type": 0,
+   "creature_id": 22108,
+   "position": [
+    4542.583,
+    -1066.215,
+    -1198.284
+   ],
+   "rotation": [
+    -2.47547,
+    0.0,
+    0.0
+   ],
+   "area_id": 1117,
+   "display_info": 30639,
+   "outfit_info": 9041,
+   "faction1": 170,
+   "faction2": 170,
+   "level": 13,
+   "respawn_time_ms": 60000,
+   "quest_id": 0,
+   "role": "scenery",
+   "patrol_path_id": 6204,
+   "patrol_mode": 2,
+   "patrol_speed": 3.0,
+   "basis": "Which of them goes which way is a guess, in the order of the ids, and so is the pace (3 m/s, as the captured Black Hoods Assistant of the lair). Dominion Captive of Avra's Lair ('Avra's Lair Flavor'; GitHub #3576), in no capture: the client has seven of them without a place and seven closed paths (Spline2 6197 to 6199 and 6203 to 6206) in the corners of the lair's first hall.",
+   "provenance": "guess"
+  },
+  {
+   "world_id": 51,
+   "entity_type": 0,
+   "creature_id": 22261,
+   "position": [
+    4543.551,
+    -1065.989,
+    -1206.66
+   ],
+   "rotation": [
+    0.852926,
+    0.0,
+    0.0
+   ],
+   "area_id": 1117,
+   "display_info": 25913,
+   "outfit_info": 9041,
+   "faction1": 170,
+   "faction2": 170,
+   "level": 13,
+   "respawn_time_ms": 60000,
+   "quest_id": 0,
+   "role": "scenery",
+   "patrol_path_id": 6205,
+   "patrol_mode": 2,
+   "patrol_speed": 3.0,
+   "basis": "Which of them goes which way is a guess, in the order of the ids, and so is the pace (3 m/s, as the captured Black Hoods Assistant of the lair). Dominion Captive of Avra's Lair ('Avra's Lair Flavor'; GitHub #3576), in no capture: the client has seven of them without a place and seven closed paths (Spline2 6197 to 6199 and 6203 to 6206) in the corners of the lair's first hall.",
+   "provenance": "guess"
+  },
+  {
+   "world_id": 51,
+   "entity_type": 0,
+   "creature_id": 22262,
+   "position": [
+    4544.542,
+    -1066.166,
+    -1199.229
+   ],
+   "rotation": [
+    -1.461968,
+    0.0,
+    0.0
+   ],
+   "area_id": 1117,
+   "display_info": 25914,
+   "outfit_info": 9041,
+   "faction1": 170,
+   "faction2": 170,
+   "level": 13,
+   "respawn_time_ms": 60000,
+   "quest_id": 0,
+   "role": "scenery",
+   "patrol_path_id": 6206,
+   "patrol_mode": 2,
+   "patrol_speed": 3.0,
+   "basis": "Which of them goes which way is a guess, in the order of the ids, and so is the pace (3 m/s, as the captured Black Hoods Assistant of the lair). Dominion Captive of Avra's Lair ('Avra's Lair Flavor'; GitHub #3576), in no capture: the client has seven of them without a place and seven closed paths (Spline2 6197 to 6199 and 6203 to 6206) in the corners of the lair's first hall.",
+   "provenance": "guess"
+  },
+  {
+   "world_id": 51,
+   "entity_type": 0,
+   "creature_id": 22032,
+   "position": [
+    4537.226,
+    -1066.3,
+    -1165.469
+   ],
+   "rotation": [
+    -2.297264,
+    0.0,
+    0.0
+   ],
+   "area_id": 1117,
+   "display_info": 24677,
+   "faction1": 171,
+   "faction2": 171,
+   "level": 30,
+   "respawn_time_ms": 60000,
+   "quest_id": 0,
+   "role": "scenery",
+   "patrol_path_id": 6200,
+   "patrol_mode": 3,
+   "patrol_speed": 3.0,
+   "basis": "Which of them goes which way is a guess, in the order of the ids, and so is the pace (3 m/s, as the captured Black Hoods Assistant of the lair). Black Hoods Scanner Bot of Avra's Lair ('Avra's Lair Flavor'; GitHub #3576), in no capture: the client has one such bot, and two sweeping paths (Spline2 6200 and 6202) in the corners of the lair's first hall, which it goes up and down.",
+   "provenance": "guess"
+  },
+  {
+   "world_id": 51,
+   "entity_type": 0,
+   "creature_id": 22032,
+   "position": [
+    4516.161,
+    -1066.294,
+    -1203.057
+   ],
+   "rotation": [
+    1.004787,
+    0.0,
+    0.0
+   ],
+   "area_id": 1117,
+   "display_info": 24677,
+   "faction1": 171,
+   "faction2": 171,
+   "level": 30,
+   "respawn_time_ms": 60000,
+   "quest_id": 0,
+   "role": "scenery",
+   "patrol_path_id": 6202,
+   "patrol_mode": 3,
+   "patrol_speed": 3.0,
+   "basis": "Which of them goes which way is a guess, in the order of the ids, and so is the pace (3 m/s, as the captured Black Hoods Assistant of the lair). Black Hoods Scanner Bot of Avra's Lair ('Avra's Lair Flavor'; GitHub #3576), in no capture: the client has one such bot, and two sweeping paths (Spline2 6200 and 6202) in the corners of the lair's first hall, which it goes up and down.",
+   "provenance": "guess"
+  },
+  {
    "world_id": 22,
    "creature_id": 59253,
    "entity_type": 0,

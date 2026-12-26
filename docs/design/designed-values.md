@@ -6693,9 +6693,10 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
     Avra's hall); the assistant's 5 s at each end of her walk, about as in the recording; the way the guards face; the
     spells, chosen by their look among some forty in a client: the shock is 46717 (blue-white arcs for 4.4 s, 4.3 s in
     the recording, where they are denser) with the start of 54038, which throws the captive up; the blast is 27783, cast
-    by the jabbit, which is gone 0.7 s later, in the smoke. Left out: three lines the recording
-    does not have (188145, 188153, 188155), and the seven captives and two scanbots of the first hall: the client has
-    nine paths there, but nothing says who walks which.
+    by the jabbit, which is gone 0.7 s later, in the smoke. The seven captives and
+    the scanner bot (twice) of the first hall: the units are the client's, and so are the seven closed and two sweeping
+    paths there (Spline2 6197 to 6206), but who goes which way, in the order of the ids, and the pace of 3 m/s are ours. Left
+    out: three lines the recording does not have (188145, 188153, 188155).
 - **Agent Lazilo and the priests of the Litany of Korol listed** (2026-12-22, GitHub #2466): "Meet Agent Lazilo by the
   docks" (The Black Hoods 5070, level 23, QuestObjective 7460: Agent Lazilo 19924, faction 171) and "Listen to the
   priests recite the Litany of Korol" (Trial of Devotion 6342, level 35, 15974: the Vigilant Priests 49414 and 49415,
