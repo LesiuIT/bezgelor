@@ -753,7 +753,7 @@ defmodule BezgelorWorld.Zone.ScriptHooks do
         else
           Enum.reduce(keys, state, fn {:map, module, _} = key, state ->
             state =
-              if (old && old.state) != (new && new.state) and
+              if state_changed?(old, new) and
                    function_exported?(module, :on_quest_state_change, 5),
                  do:
                    fire(
@@ -791,6 +791,10 @@ defmodule BezgelorWorld.Zone.ScriptHooks do
     end
   end
 
+  # Also a quest that is only a click on its giver, completed once more (from Completed to Completed).
+  defp state_changed?(old, new),
+    do: (old && old.state) != (new && new.state) or BezgelorWorld.Quest.QuestLog.completed_again?(old, new)
+
   defp quest_scripts_changed(state, guid, old_log, new_log, effect) do
     s = scripts(state)
 
@@ -806,7 +810,7 @@ defmodule BezgelorWorld.Zone.ScriptHooks do
           keys = for {:quest, ^quest_id, _} = k <- Map.keys(scripts(state).instances), do: k
 
           state =
-            if (old && old.state) != (new && new.state),
+            if state_changed?(old, new),
               do:
                 Enum.reduce(
                   keys,
@@ -1603,6 +1607,12 @@ defmodule BezgelorWorld.Zone.ScriptHooks do
       state
     end)
   end
+
+  # A plug of the client's maps laid on a socket of the world, and taken away (`Zone.LiveEventPlugs`).
+  defp apply_action(state, _key, {:plug, %{} = row}, _e), do: BezgelorWorld.Zone.LiveEventPlugs.put(state, row)
+
+  defp apply_action(state, _key, {:unplug, socket_id}, _e),
+    do: BezgelorWorld.Zone.LiveEventPlugs.take(state, socket_id)
 
   defp apply_action(state, key, {:cast, who, spell4_id, target}, effect),
     do: apply_action(state, key, {:cast, who, spell4_id, target, []}, effect)
@@ -2996,7 +3006,7 @@ defmodule BezgelorWorld.Zone.ScriptHooks do
         {{:ok, guid}, cs} ->
           state = %{state | zone_creatures: cs}
           state = if carrier, do: Platforms.board(state, guid, carrier, relative, Map.get(opts, :yaw, 0.0) / 1), else: state
-          state = send_off(state, guid, opts[:rail])
+          state = send_off(state, guid, opts[:rail], if(opts[:rail_loop], do: :loop, else: :once))
 
           state =
             put(state, Scripts.update(scripts(state), key, &tag_spawn(&1, opts[:tag], guid)))
@@ -3026,11 +3036,12 @@ defmodule BezgelorWorld.Zone.ScriptHooks do
     end)
   end
 
-  # `rail:` the spawned unit runs that spline of the client's once (`Zone.Platforms.start/4`).
-  defp send_off(state, _guid, nil), do: state
+  # `rail:` the spawned unit runs that spline of the client's, once or (`rail_loop: true`) round and round
+  # (`Zone.Platforms.start/5`).
+  defp send_off(state, _guid, nil, _how), do: state
 
-  defp send_off(state, guid, spline_id) do
-    case Platforms.start(state, guid, spline_id, now()) do
+  defp send_off(state, guid, spline_id, how) do
+    case Platforms.start(state, guid, spline_id, now(), how) do
       {:ok, state} ->
         state
 

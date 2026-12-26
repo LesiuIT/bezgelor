@@ -371,6 +371,10 @@ when the plug's ground is taken as well: without it the hill covers them. So the
 The client looks both rows up. A socket or plug it does not know is logged and the entity is not made; a second plug for a
 socket that has one is ignored. ServerChangeWorld drops every unit, and so every plug.
 
+A script can lay a plug of its own in an open world, for as long as it says (`{:plug, row}` and `{:unplug, socket_id}`,
+`BezgelorWorld.Zone.LiveEventPlugs.put/2`): the camp of Pikefall Expedition in Algoroc is World 1262 on WorldSocket 1167 while
+its supplies are gathered and World 1259 after that. Such a row is in no file of live events and has no safe spots.
+
 ## Virtual item objectives (types 22, 28 and 2)
 
 A public event objective can count items that are not in a player's bags. The client table names

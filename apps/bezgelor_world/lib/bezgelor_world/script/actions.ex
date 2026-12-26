@@ -61,9 +61,12 @@ defmodule BezgelorWorld.Script.Actions do
       achievements still count it), `training_dummy: true` (it is only hit: it never fights back, turns or gives
       anything, `BezgelorWorld.Zone.CreatureCombat.training_dummy?/1`),
       `rail: spline_id` (with `entity_type: 11`: a platform that runs that spline of the client's once and stands at its
-      end), `aboard: who` (rides on such a platform; `where` and `yaw:` are then relative to it). The
+      end; with `rail_loop: true` it goes round and round a closed one), `aboard: who` (rides on such a platform; `where` and `yaw:` are then relative to it). The
       creature's own scripts load. `stats_of:` a unit id: it casts with that creature's offensive stats (a boss's
       blades a map script throws).
+    * `{:plug, %{socket_id: s, plug_id: p, flags: f, area: {x0, z0, x1, z1}}}` - a plug (a rectangle of props and ground the
+      client keeps outside the map, World type 4) is laid on a WorldSocket of an open world for every player near, in
+      place of one a script laid there before; `{:unplug, socket_id}` takes it away (`Zone.LiveEventPlugs`)
     * `{:halt_platform, who}` - a platform spawned with `rail:` stops where it is (`Zone.Platforms`)
     * `{:despawn, who}` - removed for everyone (ServerEntityDestroy); its
       scripts unload
@@ -275,6 +278,7 @@ defmodule BezgelorWorld.Script.Actions do
     * `{:public_event, :start, event_id}` (or `{:public_event, :start, event_id, :stays}`: it does not
       end by itself when nobody is in it, so the script has to end it),
       `{:public_event, :advance, event_id, objective_id, amount}`,
+      `{:public_event, :credit, event_id, {objective_id, amount, player}}` (the same as the player's own deed),
       `{:public_event, :activate, event_id, objective_id}` (or `{objective_id, max}`),
       `{:public_event, :phase, event_id, phase}`,
       `{:public_event, :members, event_id, [player]}` (who takes part in an event of `scope` "script"),

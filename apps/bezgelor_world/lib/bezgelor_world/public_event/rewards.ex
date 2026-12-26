@@ -80,16 +80,26 @@ defmodule BezgelorWorld.PublicEvent.Rewards do
   def loot(kind, tier, level, looter, rand \\ &:rand.uniform/0) do
     {p, upgrade} = Map.get(if(kind == :event, do: @event_gear, else: @challenge_gear), min(tier, 3), {0.0, 0.0})
 
-    if p > 0 and rand.() < p do
-      quality = if rand.() < upgrade, do: 4, else: 3
-      profile = %BezgelorWorld.Loot.Profile{level: max(level || 1, 1)}
+    if p > 0 and rand.() < p,
+      do: gear(if(rand.() < upgrade, do: 4, else: 3), level, looter, rand),
+      else: []
+  end
 
-      case BezgelorWorld.Loot.Roller.gear_item(profile, quality, BezgelorWorld.Loot.Config.get(), List.wrap(looter), rand) do
-        %{id: id} -> [{:item, id, 1}]
-        _ -> []
-      end
-    else
-      []
+  @doc "The reward actions of an event's own `end_reward` list (`PublicEvent.Definitions`)."
+  @spec own([tuple()], pos_integer(), BezgelorData.Loot.looter(), (-> float())) :: [tuple()]
+  def own(rewards, level, looter, rand) do
+    Enum.flat_map(rewards, fn
+      {:gear, quality} -> gear(quality, level, looter, rand)
+      other -> [other]
+    end)
+  end
+
+  defp gear(quality, level, looter, rand) do
+    profile = %BezgelorWorld.Loot.Profile{level: max(level || 1, 1)}
+
+    case BezgelorWorld.Loot.Roller.gear_item(profile, quality, BezgelorWorld.Loot.Config.get(), List.wrap(looter), rand) do
+      %{id: id} -> [{:item, id, 1}]
+      _ -> []
     end
   rescue
     _ -> []

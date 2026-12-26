@@ -253,6 +253,10 @@ defmodule BezgelorWorld.Zone.PublicEvents do
   def script_op(state, :advance, id, {objective_id, amount}, effect),
     do: with_event(state, id, effect, &PublicEvent.advance(&1, objective_id, amount, &2))
 
+  # The same as a member's own deed: it is their contribution too.
+  def script_op(state, :credit, id, {objective_id, amount, guid}, effect),
+    do: with_event(state, id, effect, &PublicEvent.advance(&1, objective_id, amount, &2, guid))
+
   def script_op(state, :activate, id, {objective_id, max}, effect),
     do: with_event(state, id, effect, &PublicEvent.activate(&1, objective_id, &2, max))
 
@@ -1221,14 +1225,14 @@ defmodule BezgelorWorld.Zone.PublicEvents do
     class = Map.get(character, :class)
 
     # (the process's own generator, unless a test build has fixed the loot seed: BezgelorWorld.Loot.Seed)
+    looter = BezgelorWorld.Loot.Roller.looter(character)
+    rand = BezgelorWorld.Loot.Seed.rand({:event_reward, id, class})
+
     gear =
-      Rewards.loot(
-        :event,
-        tier,
-        level,
-        BezgelorWorld.Loot.Roller.looter(character),
-        BezgelorWorld.Loot.Seed.rand({:event_reward, id, class})
-      )
+      case own_rewards(state, id, tier) do
+        [] -> Rewards.loot(:event, tier, level, looter, rand)
+        rewards -> Rewards.own(rewards, level, looter, rand)
+      end
 
     # Housing decor of the content's end chest, and an expedition's supplies (Loot.DecorFinds).
     decor =
@@ -1271,6 +1275,23 @@ defmodule BezgelorWorld.Zone.PublicEvents do
     state = effect.(state, {:quest_objective, guid, @complete_event_objective, id, 1})
     state = prime_steps(state, id, guid, effect)
     {content_steps(state, id, guid, tier, effect), ts}
+  end
+
+  # What the event's own definition pays at this medal (`end_reward`), and for its objectives that succeeded.
+  defp own_rewards(state, id, tier) do
+    case get(state).events[id] do
+      %{definition: %{end_reward: %{medals: medals, objectives: extra}}, objectives: objectives}
+      when is_map_key(medals, tier) ->
+        done =
+          for {objective_id, list} <- Enum.sort(extra),
+              match?(%{status: :succeeded}, objectives[objective_id]),
+              do: list
+
+        Enum.concat([medals[tier] | done])
+
+      _ ->
+        []
+    end
   end
 
   # The end of an expedition, a dungeon or an adventure does the steps that ask for any of its kind
