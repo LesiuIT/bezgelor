@@ -1076,10 +1076,15 @@ defmodule BezgelorWorld.Zone.Creatures do
     |> with_far_view(cs, position, known, hidden, now)
   end
 
-  # A unit spawned with `far_view` (a door unit bound to a map prop, Scripts.RuinsOfKelVoreth's walls) is seen from
-  # up to @far_view_range: beyond the view range the client knew no unit for the prop and drew it as the map has
-  # it, a wall standing (a community tester saw Drokk's walls from 210 m and more, in game). Opt-in; designed.
+  # A unit spawned with `far_view` (Scripts.RuinsOfKelVoreth's door units, the attackships of `mark_flight/1`) is seen
+  # from up to @far_view_range. For a door unit bound to a map prop: beyond the view range the client knew no unit for
+  # the prop and drew it as the map has it, a wall standing (a community tester saw Drokk's walls from 210 m and more,
+  # in game). Opt-in; designed.
   @far_view_range 500.0
+
+  @doc "How far a unit spawned with `far_view` is seen."
+  @spec far_view_range() :: float()
+  def far_view_range, do: @far_view_range
 
   defp with_far_view(result, %__MODULE__{far_view: far} = cs, position, known, hidden, now) do
     if MapSet.size(far) == 0 do
@@ -1619,7 +1624,7 @@ defmodule BezgelorWorld.Zone.Creatures do
             %{
               creature_state
               | entity: new_entity,
-                ai: AI.respawn(creature_state.ai),
+                ai: respawned_ai(creature_state),
                 respawn_timer: nil
             },
             %{
@@ -1650,6 +1655,20 @@ defmodule BezgelorWorld.Zone.Creatures do
         )
     end
   end
+
+  # A round flight (`mark_flight/1`) sets out again at once, whether or not anybody is near.
+  @round_flights [20_431]
+  defp respawned_ai(%{ai: ai, entity: %{creature_id: id, guid: guid}}) when id in @round_flights do
+    now = System.monotonic_time(:millisecond)
+    ai = ai |> AI.respawn() |> AI.under_way(now)
+
+    with {_elapsed, t} <- AI.spline_progress(ai, now),
+         do: broadcast_entity_commands(guid, CreatureMovement.spline_commands(ai.patrol_spline, t))
+
+    ai
+  end
+
+  defp respawned_ai(%{ai: ai}), do: AI.respawn(ai)
 
   # It stands as it was placed, not as its last fight or a script's `{:face, ...}` left it.
   defp respawn_rotation(%{spawn_def: %{rotation: rotation}}) when rotation != nil,
@@ -3155,7 +3174,8 @@ defmodule BezgelorWorld.Zone.Creatures do
             else: build_ai_options(spawn_def, world_id, position)
 
         # Movement starts on the AI tick once the zone has players, which keeps
-        # server and client timing in sync.
+        # server and client timing in sync. A round flight is under way from
+        # here (`patrol_opts/4`).
         creature_state = %{
           entity: entity,
           template: template,
@@ -3206,9 +3226,9 @@ defmodule BezgelorWorld.Zone.Creatures do
   end
 
   # The two Crimson Attackships of Galeras (20431, "Q4761 - Crimson Attack Ship - Galeras - Flavor") fly a round of
-  # several kilometres in 32 s, past players who are never near its start: they are under way from the zone's load on (a
-  # creature far from every player sleeps, `Zone.CreatureActivity`; `patrol_opts/4`) and seen from afar (`far_view`).
-  @round_flights [20_431]
+  # more than 2 km in 32 s, past players who are never near its start: they are under way from the zone's load on (a
+  # creature far from every player sleeps, `Zone.CreatureActivity`; `patrol_opts/4`, `respawned_ai/1`) and seen from afar
+  # (`far_view`).
   defp mark_flight(%{creature_id: id} = spawn_def) when id in @round_flights, do: Map.put(spawn_def, :far_view, true)
   defp mark_flight(spawn_def), do: spawn_def
 

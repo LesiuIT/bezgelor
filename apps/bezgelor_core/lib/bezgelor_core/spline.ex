@@ -256,10 +256,8 @@ defmodule BezgelorCore.Spline do
     last = length(points) - 1
 
     # Find the segment [i, i+1] whose departure..arrival window contains u.
-    index =
-      Enum.find(0..(last - 1)//1, last, fn i ->
-        u < Enum.at(arrive, i + 1)
-      end)
+    # (one pass: a flight's route has hundreds of points, and every view of a player asks for its place)
+    index = Enum.find_index(tl(arrive), &(u < &1)) || last
 
     cond do
       index >= last ->

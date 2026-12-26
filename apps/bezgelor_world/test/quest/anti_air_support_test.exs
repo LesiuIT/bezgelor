@@ -12,6 +12,7 @@ defmodule BezgelorWorld.Quest.AntiAirSupportTest do
   alias BezgelorWorld.CreatureViewers
   alias BezgelorWorld.Quest.{Info, MemoryStore}
   alias BezgelorWorld.Scripts.AntiAirSupport
+  alias BezgelorWorld.Zone.Creatures
 
   @support 4759
   @quest 4761
@@ -52,21 +53,26 @@ defmodule BezgelorWorld.Quest.AntiAirSupportTest do
   describe "the mortar strike" do
     test "falls as the player comes up to Bronson, and does the step", %{id: id, zone: zone} do
       save(id, @support, 1, [1, 1, 0, 0])
-      guid = come(zone, id, @away)
+      # (`luck: false`: no roll lets the player dodge the shell)
+      guid =
+        enter(zone, connection(), id: id, position: @away, character: [level: 15], luck: false)
+
       Process.sleep(600)
       assert casts(zone, @shell) == 0, "nothing falls while the player is away"
 
       step(zone, guid, @beside)
-      assert_action(zone, {:cast, {:spawned, :mortar}, @shell, _}, 2_000)
-      started = System.monotonic_time(:millisecond)
+      whole = health(zone, guid)
+      # ServerSpellStart: the circle. The player stays in it, and the shell takes health.
+      await_spell_start([@shell])
       assert [%{}] = creatures_of(zone, @mortar, @bronson_at, 2.0)
       assert objectives(id, @support) == [1, 1, 0, 0]
 
       assert eventually(fn -> objectives(id, @support) == [1, 1, 1, 0] end, 6_000)
-      assert System.monotonic_time(:millisecond) - started > 2_500
+      assert {:timer, :hit, 3_265} in Enum.map(actions(zone), &elem(&1, 1))
       assert_action(zone, {:say, _, {:text_id, 165_401}}, 500)
+      assert eventually(fn -> health(zone, guid) < whole end, 1_000), inspect(whole)
 
-      assert eventually(fn -> creatures_of(zone, @mortar, @bronson_at, 2.0) == [] end, 5_000)
+      assert eventually(fn -> creatures_of(zone, @mortar, @bronson_at, 2.0) == [] end, 12_000)
       step(zone, guid, @away)
       Process.sleep(600)
       step(zone, guid, @beside)
@@ -95,6 +101,24 @@ defmodule BezgelorWorld.Quest.AntiAirSupportTest do
     end
   end
 
+  describe "who does not live to see the hit" do
+    test "a dead player has to come again, and a shell falls again", %{id: id, zone: zone} do
+      save(id, @support, 1, [1, 1, 0, 0])
+      guid = come(zone, id, @beside)
+      assert_action(zone, {:cast, {:spawned, :mortar}, @shell, _}, 2_000)
+      health(zone, guid, 0)
+      assert eventually(fn -> under_fire(zone) == MapSet.new() end, 6_000)
+      assert objectives(id, @support) == [1, 1, 0, 0]
+
+      step(zone, guid, @away)
+      Process.sleep(600)
+      health(zone, guid, 1_000)
+      step(zone, guid, @beside)
+      assert eventually(fn -> objectives(id, @support) == [1, 1, 1, 0] end, 8_000)
+      assert script_errors(zone) == []
+    end
+  end
+
   describe "the console" do
     test "the panel comes with the use, the quest is achieved two seconds later", %{
       id: id,
@@ -109,12 +133,14 @@ defmodule BezgelorWorld.Quest.AntiAirSupportTest do
 
       arm(zone, guid)
       assert_receive {:sent, :server_story_panel_custom_show, _, _}, 5_000
-      used = System.monotonic_time(:millisecond)
       assert objectives(id, @quest) == [1, 0], "the hidden step does not come with the use"
       refute before.entity.guid in unseen(zone, guid)
 
       assert eventually(fn -> objectives(id, @quest) == [1, 1] end, 4_000)
-      assert_in_delta System.monotonic_time(:millisecond) - used, 2_000, 700
+      log = Instance.scripts(zone, :log)
+      [armed] = for %{action: {:timer, {:online, ^guid}, 2_000}, at: at} <- log, do: at
+      [online] = for %{action: {:advance_objective, ^guid, 7821, 1}, at: at} <- log, do: at
+      assert_in_delta online - armed, 2_000, 500
       assert quest(id, @quest)[:state] == 2
 
       assert eventually(fn -> before.entity.guid in unseen(zone, guid) end, 2_000)
@@ -134,13 +160,21 @@ defmodule BezgelorWorld.Quest.AntiAirSupportTest do
       assert eventually(fn -> objectives(other, @quest) == [1, 1] end, 5_000)
     end
 
-    test "who left between the two steps has the quest achieved on coming back", %{
+    test "who leaves between the two steps has the quest achieved on coming back", %{
       id: id,
       zone: zone
     } do
-      save(id, @quest, 1, [1, 0])
+      save(id, @quest, 1, [0, 0])
+      guid = come(zone, id, @beside)
+      arm(zone, guid)
+      assert eventually(fn -> objectives(id, @quest) == [1, 0] end, 5_000)
+      Instance.leave(zone, guid)
+      Process.sleep(2_500)
+      assert objectives(id, @quest) == [1, 0]
+
       come(zone, id, @away)
       assert eventually(fn -> objectives(id, @quest) == [1, 1] end, 5_000)
+      assert script_errors(zone) == []
     end
 
     test "the hidden step is the script's, so it does not finish by itself" do
@@ -164,18 +198,20 @@ defmodule BezgelorWorld.Quest.AntiAirSupportTest do
       {:ok, heard} = Agent.start_link(fn -> [] end)
       listener = spawn_link(fn -> listen(heard) end)
       enter(zone, listener, id: other, position: @beside, character: [level: 15])
-      # (a real connection has the ships once they come within 500 m)
-      ships = creatures_of(zone, @ship, @gun_at, 20_000.0)
-      assert length(ships) == 2
-
-      for %{entity: %{guid: ship}, spawn_def: %{far_view: true}} <- ships,
-          pid <- [conn, listener],
-          do: CreatureViewers.add(ship, pid)
+      # Neither moves again: the zone sends them the ship all the same.
+      assert [_, _] =
+               for(
+                 %{spawn_def: %{far_view: true}} = s <-
+                   creatures_of(zone, @ship, @gun_at, 20_000.0),
+                 do: s
+               )
 
       # One of the two rounds has its mark within 32 s.
-      assert_action(zone, {:cast, {:creature_id, @after_gun}, @flak, _}, 40_000)
+      assert_action(zone, {:cast, _, @flak, _}, 40_000)
       [ship | _] = for {_, {:cast, _, @flak, ship}} <- actions(zone), do: ship
       assert %{entity: %{creature_id: @ship}} = Instance.get_creature(zone, ship)
+      assert conn in CreatureViewers.viewers(ship)
+      assert listener in CreatureViewers.viewers(ship), "the ships are there for everybody"
 
       assert_receive {:sent, :server_spell_visual_list_add, <<3::little-32, _::binary>> = flames,
                       _}
@@ -200,6 +236,36 @@ defmodule BezgelorWorld.Quest.AntiAirSupportTest do
       assert effects(burst) == [{ship, 10_973}]
       refute Enum.any?(Agent.get(heard, & &1), fn {unit, _effect} -> unit == ship end)
       assert script_errors(zone) == []
+    end
+
+    test "its shots are casts the client sees", %{id: id, zone: zone} do
+      save(id, @quest, 2, [1, 1])
+      conn = connection()
+      enter(zone, conn, id: id, position: @beside, character: [level: 15])
+      [gun] = creatures_of(zone, @after_gun, @gun_at, 1.0)
+      CreatureViewers.add(gun.entity.guid, conn)
+      trigger(zone, "Attackship", :on_timer, [{:shot, 1}, nil])
+      await_spell_start([@flak])
+      assert script_errors(zone) == []
+    end
+
+    test "a ship that was shot down flies again, with nobody near the start of its round" do
+      {:ok, %{creature_spawns: spawns}} = BezgelorData.Store.get_creature_spawns(51)
+      spawn = Enum.find(spawns, &(&1.creature_id == @ship))
+      [x, y, z] = spawn.position
+      {:ok, config} = BezgelorData.Store.find_entity_spline(51, @ship, {x, y, z})
+
+      {1, cs} =
+        Creatures.load_spawns(Creatures.new(51), spawns: [Map.put(spawn, :spline_config, config)])
+
+      [ship] = Creatures.list(cs)
+      now = System.monotonic_time(:millisecond)
+      assert {_, _} = BezgelorCore.AI.spline_progress(ship.ai, now)
+
+      dead = put_in(ship.ai, %{ship.ai | state: :dead, movement_start_time: nil})
+      cs = %{cs | creatures: %{ship.entity.guid => dead}}
+      [back] = cs |> Creatures.respawn(ship.entity.guid) |> Creatures.list()
+      assert {_, _} = BezgelorCore.AI.spline_progress(back.ai, now + 1_000)
     end
 
     test "rests while nobody near has done the quest", %{id: id, zone: zone} do
@@ -241,6 +307,20 @@ defmodule BezgelorWorld.Quest.AntiAirSupportTest do
     do: enter(zone, connection(), id: id, position: position, character: [level: 15])
 
   defp step(zone, guid, position), do: Instance.player_moved(zone, guid, position, nil)
+
+  defp health({world_id, instance_id}, guid, health) do
+    :sys.replace_state(Instance.via_tuple(world_id, instance_id), fn state ->
+      put_in(state.entities[guid].health, health)
+    end)
+  end
+
+  defp health({world_id, instance_id}, guid),
+    do: :sys.get_state(Instance.via_tuple(world_id, instance_id)).entities[guid].health
+
+  defp under_fire(zone) do
+    %{under_fire: players} = script_state(zone, "Strike")
+    players
+  end
 
   defp arm(zone, guid) do
     [console] = creatures_of(zone, @console, @bronson_at, 5.0)

@@ -148,10 +148,12 @@ defmodule BezgelorCore.AI do
     |> under_way(Keyword.get(opts, :patrol_started_at))
   end
 
-  defp under_way(%__MODULE__{patrol_spline: %BezgelorCore.Spline{}} = ai, at) when is_integer(at),
+  @doc "A creature set out along its `:patrol_spline` at `at` (monotonic ms), without a tick; one without a spline, or without a time, stays as it is."
+  @spec under_way(t(), integer() | nil) :: t()
+  def under_way(%__MODULE__{patrol_spline: %BezgelorCore.Spline{}} = ai, at) when is_integer(at),
     do: %{ai | state: :patrol, movement_start_time: at - trunc(ai.patrol_spline_elapsed)}
 
-  defp under_way(ai, _at), do: ai
+  def under_way(%__MODULE__{} = ai, _at), do: ai
 
   @doc """
   Get current AI state.

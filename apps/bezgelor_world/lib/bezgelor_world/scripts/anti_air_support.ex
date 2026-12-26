@@ -83,7 +83,7 @@ defmodule BezgelorWorld.Scripts.AntiAirSupport do
     @mortar 35_698
     @shell 38_231
     @fall_ms 3_265
-    # The shell clears its own caster away; this is for one that did not.
+    # The shell clears its own caster away a moment after the hit; this is for one that did not.
     @clear_ms 2_000
 
     @sniper 18_703
@@ -98,9 +98,14 @@ defmodule BezgelorWorld.Scripts.AntiAirSupport do
       under_fire = state(ctx).under_fire
 
       cond do
-        not open?(ctx, player) -> :ok
-        MapSet.size(under_fire) > 0 -> {[], %{under_fire: MapSet.put(under_fire, player)}}
-        true -> {shell(), %{under_fire: MapSet.new([player])}}
+        not open?(ctx, player) ->
+          :ok
+
+        MapSet.size(under_fire) > 0 ->
+          {[], %{under_fire: MapSet.put(under_fire, player)}}
+
+        true ->
+          {shell(), %{under_fire: MapSet.new([player])}}
       end
     end
 
@@ -136,15 +141,16 @@ defmodule BezgelorWorld.Scripts.AntiAirSupport do
 
     # The sniper nearest to him.
     defp shout(ctx) do
-      %{position: here} = Context.owner(ctx)
+      %{position: {x, _y, z} = here} = Context.owner(ctx)
 
-      ctx
-      |> Context.creatures(@sniper)
-      |> Enum.map(&{Context.distance(&1.position, here), &1.guid})
-      |> Enum.min(fn -> nil end)
-      |> case do
-        {away, sniper} when away <= @sniper_range -> [{:say, sniper, {:text_id, @incoming}}]
-        _ -> []
+      snipers =
+        for guid <- Context.placed_at(ctx, @sniper, {x, z}, @sniper_range),
+            %{alive?: true} = sniper <- [Context.creature(ctx, guid)],
+            do: {Context.distance(sniper.position, here), guid}
+
+      case Enum.sort(snipers) do
+        [{_away, sniper} | _] -> [{:say, sniper, {:text_id, @incoming}}]
+        [] -> []
       end
     end
 
@@ -166,8 +172,8 @@ defmodule BezgelorWorld.Scripts.AntiAirSupport do
     a muzzle animation of 999 ms), and the ship burns until it is away.
 
     The flames (VisualEffect 11606 to 11608, 8 s) and the burst of the flak at the ship (10973) are rows no spell of the last
-    client names, with the quest's own prerequisite; that they are what the recording shows is our reading. Nothing is
-    sent while nobody near has done the quest.
+    client names, with the quest's own prerequisite; that they are what the recording shows is our reading. No shot
+    and no effect is sent while nobody near has done the quest; the ships themselves are there for everybody.
     """
     use BezgelorWorld.Script, creature: 20_431
 
@@ -179,6 +185,7 @@ defmodule BezgelorWorld.Scripts.AntiAirSupport do
     @done [2, 3]
 
     @cannon 22_308
+    @cannon_at {4598.11, -793.98, -2470.09}
     @flak 28_712
     @event 1
     @shots 6
@@ -194,7 +201,9 @@ defmodule BezgelorWorld.Scripts.AntiAirSupport do
     @look_ms 5_000
 
     @impl true
-    def on_load(_ctx), do: {[{:timer, :look, 0}], %{lit: []}}
+    def on_load(_ctx) do
+      {[{:timer, :look, 0}], %{lit: []}}
+    end
 
     # The time of the next pass is read from the ship's place on its way each round: a timer kept on its own would
     # drift from it.
@@ -207,36 +216,46 @@ defmodule BezgelorWorld.Scripts.AntiAirSupport do
     end
 
     def on_timer(:in_sight, _data, ctx) do
-      {fire, lit} = burn(ctx, watchers(ctx), [])
-
-      {fire ++
-         for(n <- 1..@shots, do: {:timer, {:shot, n}, @first_shot_ms + (n - 1) * @shot_ms}) ++
-         [{:timer, :look, @first_shot_ms + @shots * @shot_ms}], %{lit: lit}}
+      shots = for n <- 1..@shots, do: {:timer, {:shot, n}, @first_shot_ms + (n - 1) * @shot_ms}
+      look = {:timer, :look, @first_shot_ms + @shots * @shot_ms}
+      near = near(ctx)
+      {flames, lit} = burn(ctx, watchers(ctx, near), [])
+      {show(near) ++ flames ++ shots ++ [look], %{lit: lit}}
     end
 
     def on_timer({:shot, n}, _data, %{owner: ship} = ctx) do
-      case watchers(ctx) do
-        [] ->
-          :ok
+      near = near(ctx)
 
-        watchers ->
-          {fire, lit} = burn(ctx, watchers, state(ctx).lit)
+      case {watchers(ctx, near), cannon(ctx)} do
+        {[_ | _] = watchers, [cannon | _]} ->
+          {flames, lit} = burn(ctx, watchers, state(ctx).lit)
           burst = effects(ctx, Enum.filter(watchers, &(&1 in lit)), [@burst], n)
-          {[{:cast, {:creature_id, @cannon}, @flak, ship} | fire ++ burst], %{lit: lit}}
+          {show(near) ++ [{:cast, cannon, @flak, ship} | flames ++ burst], %{lit: lit}}
+
+        _ ->
+          show(near)
       end
     end
 
     def on_timer(_name, _data, _ctx), do: :ok
 
-    defp watchers(ctx) do
-      for %{position: position} <- ctx |> Context.creatures(@cannon) |> Enum.take(1),
-          %{guid: player} <- Context.players_in_range(ctx, position, @sight),
-          Context.quest_state(ctx, player, @quest) in @done,
-          do: player
+    defp near(ctx),
+      do: for(%{guid: p} <- Context.players_in_range(ctx, @cannon_at, @sight), do: p)
+
+    defp watchers(ctx, near),
+      do: Enum.filter(near, &(Context.quest_state(ctx, &1, @quest) in @done))
+
+    defp cannon(ctx) do
+      {x, _y, z} = @cannon_at
+      Context.placed_at(ctx, @cannon, {x, z}, 1.0)
     end
 
-    # The flames, once in a pass for each player: one of the ships is still too far for the client when it comes into the
-    # cannon's sights, and an effect on a unit the client does not have is lost.
+    # The ship is sent to who stands still on the wall as well (`{:bring_in, ...}`), whoever they are.
+    defp show([]), do: []
+    defp show(_near), do: [{:bring_in, :self}]
+
+    # The flames, once in a pass for each player: an effect on a unit the client does not have is lost, so who is sent the
+    # ship only now sees it burn from the next shot on.
     defp burn(%{owner: ship} = ctx, watchers, lit) do
       new =
         for player <- watchers, player not in lit, Context.sees?(ctx, player, ship), do: player

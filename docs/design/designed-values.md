@@ -6603,10 +6603,13 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   ship's spline (5845, 5846) passes its node with `eventId` 1; that the event is the start of the fire is worked out from the time of a
   ship's nearest pass on the recording. The ship burns for 8 s from the same moment (VisualEffect 11606 to 11608) and shows a burst with
   each shot (10973): no spell of the last client names these rows, but they have the quest's prerequisite 6820, as the muzzle
-  animation does. Ours: the strike starts within 12 m of Bronson; one shell at a time, for everybody who comes while it falls; who is dead at the
-  hit has to come again; a talk with him still does the step; the sniper is the nearest within 40 m; the cannon rests while
-  nobody within 400 m of it has done the quest; of the two "After" rows (21013, 22308) the second stands there. Status: reference (what happens,
-  the times, the text), derived (units, spells, effects, the spline event), designed (the rest).
+  animation does. Ours: the strike starts within 12 m of Bronson; one shell at a time, for everybody who comes while it falls;
+  who is dead at the hit has to come again; a talk with him still does the step; everybody of the Exiles in the circle is hit, also who
+  is past the step (the rows of the spell; the recordings show one player each); a mortar still there 2 s after the hit is removed; the
+  sniper is the nearest within 40 m; the cannon rests while nobody within 400 m of it has done the quest; the ships are sent to
+  who stands still there as well, and one that was shot down flies again from its respawn on; a ship whose route cannot be read is looked at again every 5 s;
+  of the two "After" rows (21013, 22308) the second stands there. Status: reference (what happens, the times, the text), derived
+  (units, spells, effects, the spline event), designed (the rest).
 - **Mayor Crofton's call at the Target Dummies** (2026-12-23, 4926, step 6961). "See those target dummies? ..." (text 176731)
   plays on both recordings of the quest (youtube p02b2-jlGXQ, 1:08.75; ZL_MSI7oq0Q, about 4:55), as the player passes the
   first pile (Creature2 20228, which gives "Target This" 4758). No CommunicatorMessages row has the text, so retail's script
@@ -7435,7 +7438,7 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
 - **A quest without objectives is Achieved on accept** (NF: on the next
   objective event). Status: NF deviation.
 - **Hidden objectives nothing can drive** (hidden flag, no data, no target
-  group, no marker) complete along with the quest's other objectives.
+  group, no marker, and no script that does them) complete along with the quest's other objectives.
   Status: designed.
   A hidden VirtualCollect (32) with no target group, no marker, no text and no
   unit the client ties to it (`ObjectiveRules.anim_tied?/1`) is one of them:
@@ -22707,9 +22710,11 @@ its own label and basis.
   they are ordinary creatures (the tester: they fight by the usual rules, when attacked or a player comes in reach; the script settles them with `{:settle, who, :idle}`, as a plain `{:settle, who}` attacks the nearest player at any distance). The two
   Protector packs at the tester's /loc on the way to him (kv-drokk-p1, kv-drokk-p2) stand there.
 - **Units seen from afar (`far_view`, opt-in spawn option; designed):** a unit spawned with it is in a player's
-  view up to 500 m (the view range is 200 m): Kel Voreth's door units bound to map props (Drokk's and Trogun's
-  walls, the doors). Beyond the view range the client knew no unit for the prop and drew it as the map has it, a
-  wall standing (a community tester saw Drokk's walls from 210 m and more, in game). 500 m: guess.
+  view up to 500 m (the view range is 200 m). Kel Voreth's door units bound to map props (Drokk's and Trogun's
+  walls, the doors) use it: beyond the view range the client knew no unit for the prop and drew it as the map has it, a
+  wall standing (a community tester saw Drokk's walls from 210 m and more, in game). The two Crimson Attackships of
+  Galeras (20431) use it too, and are under way on their round from the zone's load on (`Zone.Creatures`,
+  `@round_flights`). 500 m: guess.
 - **Drokk's walls (reference: a community tester saw them rise when Drokk is pulled, retail; derived: the five
   PRP_Walls_Generic_BossIndicator_Hexagon_001 props round his floor, ids and places from the area files):** each
   wall is a door unit (Creature2 34155, no model) bound to its prop: open (down) until the pull, shut while he
