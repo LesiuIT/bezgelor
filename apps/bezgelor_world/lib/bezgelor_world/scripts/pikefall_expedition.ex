@@ -358,15 +358,15 @@ defmodule BezgelorWorld.Scripts.PikefallExpedition do
        busy ++ clear() ++ loftite() ++ back ++ home(people), %{phase: :returning}}
   end
 
-  # Put there at once, on a way of one point: the old one to the camp is forgotten, or they would walk on along it.
+  # Put there at once. First a way of one point: it ends the walk they are on, which would take them on from where they are.
   def on_public_event_finish(@event, _result, ctx) do
     people = people(ctx)
 
     put =
       for {who, road, _, _} <- people,
           action <- [
-            {:put, who, road},
-            {:patrol, who, [road], %{speed: @walk_speed, mode: :one_shot}}
+            {:patrol, who, [road], %{speed: @walk_speed, mode: :one_shot}},
+            {:put, who, road}
           ],
           do: action
 
