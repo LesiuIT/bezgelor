@@ -5325,13 +5325,24 @@ defmodule BezgelorWorld.Spell.Caster do
        when is_integer(target) and target > 0 and target != guid,
        do: target
 
+  @target_type_unit 1
+  # A quest ability pressed at a unit (ClientCastObjectiveAbility, a spell whose target mechanic is a unit) names it. The
+  # client flies the spell's missile to the primary target and plays the target visuals on it: with the player named, the
+  # Lopp Grenade (69084) went up over the thrower and did not burst on the canister ("Soulrot Survivor" 7907; a retail
+  # recording, https://www.youtube.com/watch?v=TgZX9iYvPZw&t=1764, against a client test, 2026-12-26).
+  defp primary_target(%{guid: guid}, %{objective_ability: true, spell4_id: id, target_id: target})
+       when is_integer(target) and target > 0 and target != guid do
+    with {:ok, spell4} <- Store.get(:spells, id), @target_type_unit <- Store.spell4_target_type(spell4),
+      do: target,
+      else: (_ -> guid)
+  end
+
   # The probe's casts at a unit (`as_shown/3`) name that unit: a recording shows Clone's beam run from the probe to
   # the detonator and the red glow on the detonator (target visual 12819). With the caster named, the probe glowed itself.
   defp primary_target(unit, request), do: probe_aim(unit, request) || unit.guid
 
   # The unit a press of the probe's bar is aimed at, for a spell that takes one (Clone 32888, Create Projection 33665),
   # or nil: the press of Detonate, a "Self" spell, carries whatever unit is selected too.
-  @target_type_unit 1
   defp probe_aim(%{shown_as: {_probe, spells}, guid: guid}, %{spell4_id: id, target_id: target})
        when is_integer(target) and target > 0 and target != guid do
     with true <- id in spells, {:ok, spell4} <- Store.get(:spells, id), @target_type_unit <- Store.spell4_target_type(spell4) do
@@ -6604,7 +6615,7 @@ defmodule BezgelorWorld.Spell.Caster do
       # SetBusy and DespawnUnit (NexusForever has no handler): the unit a creature spell lands on
       # is marked busy / leaves (Spell.UnitEffects has the evidence; Zone.Instance applies them).
       type in UnitEffects.types() ->
-        {targets, actions ++ UnitEffects.actions(effect, targets), proxies}
+        {with_leaving(targets, effect, caster_unit, world), actions ++ UnitEffects.actions(effect, targets), proxies}
 
       # SummonTrap (NexusForever has no handler): a trap unit where the row lands (Tether Mine at
       # its field unit) that casts its spell for the caster when a foe comes near (Spell.Traps).
@@ -9352,6 +9363,19 @@ defmodule BezgelorWorld.Spell.Caster do
   end
 
   defp visual_target(targets, _cast, _spell4, _world), do: targets
+
+  # A unit that a player's spell takes away (a DespawnUnit row on it) is hit, also when the spell does nothing else to it: the
+  # row is listed on it in the Go, for the client plays a spell's target visuals only on a unit the Go lists. The Lopp
+  # Grenade (69084) has no other row that is listed ("Soulrot Survivor" 7907).
+  defp with_leaving(targets, %{effectType: @effect_despawn_unit} = effect, %{type: :player}, world) do
+    Enum.map(targets, fn t ->
+      if Bitwise.band(t.flags, Map.get(effect, :targetFlags) || 0) != 0 and Map.get(t.unit, :type) == :creature,
+        do: %{t | effects: t.effects ++ [%{entry: effect, effect_unique_id: next_effect_id(world)}]},
+        else: t
+    end)
+  end
+
+  defp with_leaving(targets, _effect, _caster_unit, _world), do: targets
 
   defp timed_rows(target, %{visual_ms: ms}, spell4, world) when is_integer(ms) do
     rows =

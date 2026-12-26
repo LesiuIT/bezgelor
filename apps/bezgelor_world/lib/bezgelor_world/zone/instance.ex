@@ -2723,7 +2723,8 @@ defmodule BezgelorWorld.Zone.Instance do
         {:noreply, cast_quest_item(state, guid, info.character, request, item_ids)}
 
       allowed and in_reach ->
-        handle_cast({:cast_spell, guid, at_step_unit(state, guid, request)}, state)
+        request = state |> at_step_unit(guid, request) |> Map.put(:objective_ability, true)
+        handle_cast({:cast_spell, guid, request}, state)
 
       allowed and spell4_id == @aggression_enhancer ->
         refuse_cast(state, guid, request, @cast_result_spell_prerequisites)

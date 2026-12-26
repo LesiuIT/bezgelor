@@ -4340,6 +4340,15 @@ Within each area the most gameplay-relevant entries come first.
   does it itself, for everybody, after the row's delay: the Soulrot Canister goes 1.2 s after the throw, in the blast, as in
   the recording above (&t=1763). Nine SpellSuccess steps name such a spell (69084, 30840, 35436, 36071, 42735, 43461 twice,
   45764, 47442). Where: `Zone.Instance` `takes_target_away?/1`. Status: reference (7907), derived (the others).
+- **A quest ability pressed at a unit names that unit as its primary target** (GitHub #3644). A player's own cast names the
+  player (NexusForever's rule); the client flies a spell's missiles of `targetFlags` 0x2 to the primary target and plays the
+  target visuals on it, so the grenade of "Soulrot Survivor" (69084) went up over the thrower and burst nowhere. For an
+  ability of the quest tracker (ClientCastObjectiveAbility) whose spell's target mechanic is a unit (Spell4TargetMechanics
+  targetType 1) the unit it was pressed at is named: 81 quest steps, 45 of them with such a missile. Basis: a retail recording
+  (https://www.youtube.com/watch?v=TgZX9iYvPZw&t=1764) shows the flight and the blast; the client's code (0x140545760,
+  0x140541130, and 0x140543630 with 0x140543460 for the wait until the missile lands). A unit that a player's spell takes away
+  is listed in the ServerSpellGo with that DespawnUnit row, for the client plays target visuals only on a unit the Go lists.
+  Where: `Spell.Caster` `primary_target/2`, `with_leaving/4`. Status: reference (69084), derived (the others).
 
 - **Breath under water.** Swimmers lose breath, an empty meter hurts, and the
   meter refills at the surface (`Zone.Breath`, `BezgelorCore.Breath`; research:

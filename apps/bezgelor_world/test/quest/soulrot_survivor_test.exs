@@ -19,6 +19,7 @@ defmodule BezgelorWorld.Quest.SoulrotSurvivorTest do
   alias BezgelorWorld.DesignedSpawns
   alias BezgelorWorld.Handler.QuestHandler.CastObjectiveAbility
   alias BezgelorWorld.Quest.{Abilities, MemoryStore, QuestLog}
+  alias BezgelorWorld.Test.SpellPacketDecode
   alias BezgelorWorld.Zone.{Creatures, Instance}
 
   @quest 7907
@@ -152,6 +153,19 @@ defmodule BezgelorWorld.Quest.SoulrotSurvivorTest do
     assert eventually(fn -> Instance.creatures_in_range(ctx.zone, @spot, 5.0) == [] end, 10_000)
     assert System.monotonic_time(:millisecond) - thrown >= 1_200
     assert destroyed?(collect_packets(200), ctx.canister)
+  end
+
+  test "the grenade flies to the canister and bursts there: it is the cast's primary target and in the Go", ctx do
+    player = player(ctx, 9.0)
+    throw_grenade(ctx, player)
+    canister = ctx.canister
+    assert_receive {:sent, :server_spell_confirm_cast, confirm, _}, 5_000
+    assert %{target_id: ^canister} = ServerMessages.decode(:server_spell_confirm_cast, confirm)
+
+    # (its DespawnUnit row: the client plays target visuals only on a unit the Go lists)
+    assert_receive {:sent, :server_spell_go, go, _}, 5_000
+    assert [%{unit_id: ^canister, flags: flags, effects: [%{spell4_effect_id: 173_110}]}] = SpellPacketDecode.go(go).targets
+    assert Bitwise.band(flags, 0x4) != 0
   end
 
   test "Kiyai and Andro sit in boxes on the Ulgar Skybridge" do
