@@ -138,6 +138,17 @@ defmodule BezgelorWorld.Scripts.SideEffects do
 
   def on_objective_update(_player, _quest, _index, _progress, _ctx), do: :ok
 
+  # Who comes into the zone while he is being taken away does not see the other side's specialists either.
+  @impl true
+  def on_enter_zone(%{guid: guid} = player, _world_zone_id, ctx) do
+    for {side, _} <- @specialists,
+        side != side(player),
+        who <- [:man, :woman],
+        unit <- Context.spawned(ctx, {who, side}),
+        not Context.hidden_from?(ctx, guid, unit),
+        do: {:hide_from, guid, unit}
+  end
+
   @impl true
   def on_timer(:friend, _data, _ctx), do: [{:set_faction, {:spawned, :anton}, @friend}]
   def on_timer(:kneel, _data, _ctx), do: [{:emote, {:spawned, :anton}, @kneel, :silent}]
@@ -209,6 +220,8 @@ defmodule BezgelorWorld.Scripts.SideEffects do
   defp side(%{faction: @dominion}), do: :dominion
   defp side(_player), do: :exile
 
+  # The client does not hide the other side's two by their rows (as with the beacons of `Scripts.Housing.BlastedLandscape`):
+  # `come/3` and `on_enter_zone/3` do.
   # The two set out side by side and stop one behind the other on the way to him.
   defp come(side, {x, y, z} = at, ctx) do
     {fx, fy, fz} = @from

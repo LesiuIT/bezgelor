@@ -104,8 +104,8 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
          id: id,
          zone: zone
        } do
-    [other, gone] = [id + 500_000, id + 600_000]
-    on_exit(fn -> Enum.each([other, gone], &MemoryStore.reset/1) end)
+    [other, gone, late] = [id + 500_000, id + 600_000, id + 700_000]
+    on_exit(fn -> Enum.each([other, gone, late], &MemoryStore.reset/1) end)
     guid = join(zone, id, 8076, 167, [0, 0, 0, 0])
     second = join(zone, other, 7752, 166, [0, 0, 0, 0])
     third = join(zone, gone, 8076, 167, [0, 0, 0, 0])
@@ -129,6 +129,16 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
     for u <- dominion, do: assert(MapSet.member?(Instance.hidden_units(zone, guid), u))
     for u <- dominion, do: refute(MapSet.member?(Instance.hidden_units(zone, second), u))
     for u <- exiles, do: assert(MapSet.member?(Instance.hidden_units(zone, second), u))
+
+    # Nor does who comes in the middle of it.
+    late = join(zone, late, 7752, 166, [0, 0, 0, 0])
+
+    assert eventually(
+             fn -> MapSet.subset?(MapSet.new(exiles), Instance.hidden_units(zone, late)) end,
+             3_000
+           )
+
+    for u <- dominion, do: refute(MapSet.member?(Instance.hidden_units(zone, late), u))
 
     assert eventually(
              fn ->
