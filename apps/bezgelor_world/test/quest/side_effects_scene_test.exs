@@ -71,7 +71,9 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
       assert said_in_order(unquote(lines)) == unquote(lines)
       assert objectives(id, quest) == [1, 0, 0, 0]
       for creature <- unquote(specialists), do: assert([_] = near(zone, creature, 8.0))
-      for creature <- (@exiles ++ @dominion) -- unquote(specialists), do: assert(near(zone, creature, 80.0) == [])
+
+      for creature <- (@exiles ++ @dominion) -- unquote(specialists),
+          do: assert(near(zone, creature, 80.0) == [])
 
       assert eventually(fn -> objectives(id, quest) == [1, 1, 0, 0] end, @long)
       assert eventually(fn -> antons(zone) == [] end, 5_000)
@@ -89,10 +91,11 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
     end
   end
 
-  test "both sides at once: each has its own specialists and both steps; who leaves before the end has the first alone", %{
-    id: id,
-    zone: zone
-  } do
+  test "both sides at once: each has its own specialists and both steps; who leaves before the end has the first alone",
+       %{
+         id: id,
+         zone: zone
+       } do
     [other, gone] = [id + 500_000, id + 600_000]
     on_exit(fn -> Enum.each([other, gone], &MemoryStore.reset/1) end)
     guid = join(zone, id, 8076, 167, [0, 0, 0, 0])
@@ -112,7 +115,9 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
            )
 
     assert eventually(
-             fn -> objectives(id, 8076) == [1, 1, 0, 0] and objectives(other, 7752) == [1, 1, 0, 0] end,
+             fn ->
+               objectives(id, 8076) == [1, 1, 0, 0] and objectives(other, 7752) == [1, 1, 0, 0]
+             end,
              @long
            )
 
@@ -128,12 +133,17 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
     assert script_errors(zone) == []
   end
 
-  test "the four pages lie where the other side's do, and show their texts by how many were read", %{
-    id: id,
-    zone: zone
-  } do
+  test "the four pages lie where the other side's do, and show their texts by how many were read",
+       %{
+         id: id,
+         zone: zone
+       } do
     guid = join(zone, id, 8076, 167, [0, 0, 0, 0])
-    places = fn creature -> for %{entity: e} <- creatures_of(zone, creature, @place, 60.0), do: e.position end
+
+    places = fn creature ->
+      for %{entity: e} <- creatures_of(zone, creature, @place, 60.0), do: e.position
+    end
+
     exile = Enum.sort(places.(48_498))
     assert length(exile) == 4
 
@@ -160,7 +170,10 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
 
     assert SideEffects.return_ms() == 60_000
     # The camp's own Anton of "Reckless Research" stays where he was.
-    refute Enum.any?(DesignedSpawns.all(22), &(&1.creature_id == @other_anton and near_place?(&1.position)))
+    refute Enum.any?(
+             DesignedSpawns.for_world(22),
+             &(&1.creature_id == @other_anton and near_place?(&1.position))
+           )
   end
 
   # -- helpers -------------------------------------------------------------------------------------
@@ -169,7 +182,14 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
   defp objectives(id, quest), do: quest(id, quest).objectives
 
   defp join(zone, id, quest, faction, objectives) do
-    MemoryStore.save_quest(id, %{id: quest, state: 1, flags: 2, objectives: objectives, reset: nil})
+    MemoryStore.save_quest(id, %{
+      id: quest,
+      state: 1,
+      flags: 2,
+      objectives: objectives,
+      reset: nil
+    })
+
     {x, y, z} = @place
 
     guid =
@@ -185,7 +205,10 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
   end
 
   defp antons(zone),
-    do: zone |> creatures_of(@anton, @place, 60.0) |> Enum.filter(&(&1.entity.health > 0 and &1.ai.state != :dead))
+    do:
+      zone
+      |> creatures_of(@anton, @place, 60.0)
+      |> Enum.filter(&(&1.entity.health > 0 and &1.ai.state != :dead))
 
   defp near(zone, creature, range), do: creatures_of(zone, creature, @place, range)
 
@@ -216,11 +239,11 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
     end
   end
 
-  # The text of the next story panel (ServerStoryPanelCustomShow starts with the LocalizedText, 21 bits).
+  # The text of the next story panel (ServerStoryPanelCustomShow starts with the LocalizedText).
   defp panel_text(ms) do
     receive do
       {:sent, :server_story_panel_custom_show, data, _verdict} ->
-        {:ok, text_id, _} = PacketReader.read_bits(PacketReader.new(data), 21)
+        {:ok, text_id, _} = PacketReader.read_bits(PacketReader.new(data), 32)
         text_id
     after
       ms -> nil

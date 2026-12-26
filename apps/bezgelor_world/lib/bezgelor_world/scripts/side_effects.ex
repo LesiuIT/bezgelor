@@ -129,8 +129,7 @@ defmodule BezgelorWorld.Scripts.SideEffects do
     text_id = elem(@pages, read - 1)
 
     [
-      {:packet, player,
-       ServerStoryPanelCustomShow.new(:default, text_id, duration_ms: @page_ms)}
+      {:packet, player, ServerStoryPanelCustomShow.new(:default, text_id, duration_ms: @page_ms)}
     ]
   end
 
