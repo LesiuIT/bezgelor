@@ -451,19 +451,27 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     assert_action(zone, {:cinematic, ^player, OpeningDoorsGenesis})
     refute action?(zone, {:cinematic, other, OpeningDoorsGenesis})
 
-    # The camera can only hide units already known to the client. Check the
-    # connection's packet order, including the opening and closing notifies.
+    # She is not in the picture: the client is sent her as the scene ends, or as it is skipped (#2706).
     assert_receive {:sent, :server_cinematic_complete, _, :ok}, 3_000
     duration = OpeningDoorsGenesis.duration_ms()
 
-    assert [:drusera, :notify, :notify] ==
+    assert [:notify, :notify] ==
              Enum.flat_map(collect_packets(0), fn
                {:server_entity_create, <<^drusera::little-32, _::binary>>} -> [:drusera]
                {:server_cinematic_notify, <<_::32, ^duration::little-32, _::binary>>} -> [:notify]
                _ -> []
              end)
 
-    refute drusera in Instance.hidden_units(zone, player)
+    assert drusera in Instance.hidden_units(zone, player)
+    shown_after = duration - 3_000
+    assert_action(zone, {:timer, {:chamber_guide, ^player}, ^shown_after})
+
+    # The Dominion player skips it, the Exile's client never reports an end.
+    if quest == @quest,
+      do: Instance.cinematic_state(zone, player, 3),
+      else: trigger(zone, "OpeningDoors", :on_timer, [{:chamber_guide, player}, nil])
+
+    assert eventually(fn -> drusera not in Instance.hidden_units(zone, player) end, 2_000)
     Instance.cinematic_state(zone, player, 3)
     move(zone, player, offset(position(@drusera_place), 20.0))
     packets = refute_packet(:server_cinematic_notify, 400)

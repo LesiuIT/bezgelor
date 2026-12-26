@@ -120,6 +120,9 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
   ]
   @check_ms 250
   @cinematic_grace_ms 15_000
+  # The client shows a creature about 3.3 s after it is sent: the Drusera to talk to is sent that long before the
+  # scene of the chamber ends, so that she is not in its picture and stands there after it.
+  @birth_ms 3_000
   @talk_range 6.0
   @cube_range 6.0
   # A cube the character has read already: anywhere in its room. The second one's step opens with
@@ -273,6 +276,7 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
 
   defp stop_encounters(guid) do
     [
+      {:cancel_timer, {:chamber_guide, guid}},
       {:cancel_timer, {:rescue_scene, guid}},
       {:cancel_timer, {:evacuate, guid}},
       {:cancel_timer, {:holdout, guid}},
@@ -798,6 +802,9 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
     end
   end
 
+  def on_timer({:chamber_guide, guid}, _data, _ctx),
+    do: [{:show_to, guid, {:creature_id, @drusera}}]
+
   def on_timer({:rescue_scene, guid}, _data, ctx) do
     case state(ctx)[guid] do
       {:blasting, event} ->
@@ -829,6 +836,11 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
 
   @impl true
   def on_cinematic_end(guid, OpeningDoorsRescue, ctx), do: evacuate(ctx, guid)
+
+  # Played to its end or skipped.
+  def on_cinematic_end(guid, OpeningDoorsGenesis, _ctx),
+    do: [{:cancel_timer, {:chamber_guide, guid}}, {:show_to, guid, {:creature_id, @drusera}}]
+
   def on_cinematic_end(_guid, _cinematic, _ctx), do: :ok
 
   defp evacuate(ctx, guid) do
@@ -901,9 +913,9 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
   defp cue(_ctx, guid, @speak, pos) do
     if near_marker?(pos, @definition.locations[@speak], 40.0),
       do: [
-        # Create the NPC before the camera hides world units so her birth plays offscreen.
-        {:show_to, guid, {:creature_id, @drusera}},
-        {:cinematic, guid, OpeningDoorsGenesis}
+        {:hide_from, guid, {:creature_id, @drusera}},
+        {:cinematic, guid, OpeningDoorsGenesis},
+        {:timer, {:chamber_guide, guid}, OpeningDoorsGenesis.duration_ms() - @birth_ms}
       ],
       else: []
   end
