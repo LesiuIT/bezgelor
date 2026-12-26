@@ -183,6 +183,8 @@ defmodule BezgelorWorld.Why.ObjectiveTest do
           8494 -> "at Eldan Power Controller."
           _ when stone != false -> "at #{stone}."
           16_341 -> "at Altar Focus."
+          # (the last of the four journals, not the device's areas the step marks)
+          id when id in [18_396, 18_400] -> "at #{creature_name(63_334)}."
           id when id in [13_973, 14_619] -> "at Luring Flare."
           id when id in [13_816, 13_818, 13_819, 13_820] -> "at Rations Flare."
           id when id in [15_320, 16_210] -> "at Platform Control Panel."
