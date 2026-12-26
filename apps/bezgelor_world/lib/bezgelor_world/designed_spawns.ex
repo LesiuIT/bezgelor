@@ -118,7 +118,7 @@ defmodule BezgelorWorld.DesignedSpawns do
       outfit_info: e["outfit_info"] || 0,
       faction1: e["faction1"],
       faction2: e["faction2"],
-      respawn_time_ms: e["respawn_time_ms"] || 0,
+      respawn_time_ms: respawn_time(e["role"], e["respawn_time_ms"] || 0),
       # None unless the entry gives one: the Spline2 it goes along, with the client's spline mode and its pace (m/s), as
       # a captured spawn's (`Zone.Creatures`).
       patrol_path_id: e["patrol_path_id"],
@@ -144,6 +144,16 @@ defmodule BezgelorWorld.DesignedSpawns do
     |> put_mode(e["mode"])
     |> put_switch(e["switch"])
   end
+
+  # Somebody a quest needs to speak with comes back when killed, as a captured quest giver does: most of their entries
+  # give no respawn time, and with 0 the zone drops a dead unit for good (`Zone.Creatures`), so their quest could be neither taken
+  # nor handed in until the zone started again. A creature's area spell aimed at a player is enough to kill one (#3602).
+  # Designed, docs/design/designed-values.md, "Designed spawns".
+  @people ["giver", "receiver", "talk"]
+  @people_respawn_ms 60_000
+
+  defp respawn_time(role, 0) when role in @people, do: @people_respawn_ms
+  defp respawn_time(_role, ms), do: ms
 
   # A museum's relic display (`role` "display", a Simple object the generator places on its pedestal's
   # spot, `tools/designed_spawns/generate.py`) is sent at the height it was given: created with the client's
