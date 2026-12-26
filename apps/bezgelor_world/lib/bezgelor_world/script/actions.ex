@@ -121,10 +121,11 @@ defmodule BezgelorWorld.Script.Actions do
       units that walk outdoors; indoors the terrain is not the floor)
     * `{:follow_spline, who, spline_id, speed}` - along that spline of the client's once, at `speed` (m/s), from its point
       nearest to where the creature stands, and it stays at the end (the hologram of `BezgelorWorld.Scripts.RoseForgotten`)
+    * `{:pose, who, samples, :off_ground}` - the track of `{:pose, who, samples}` below, run at the heights given, over a
+      drop too; it stays so at the end (`:settle` puts the unit on the ground again)
     * `{:pose, who, [{ms, position, look}]}` - a scene's track (`BezgelorWorld.Script.Scene`): one
       sample puts it at the position looking at the point; several are one motion through them;
-      `{:pose, who, samples, :still}` carries it (no movement animation of its own);
-      `{:pose, who, samples, :off_ground}` has it run at the heights given, over a drop too
+      `{:pose, who, samples, :still}` carries it (no movement animation of its own)
     * `{:stop, who}`
     * `{:pause_patrol, who, ms}` - stand still for `ms`, then walk on along the patrol
     * `{:stop_casting, who}` - the casts it has under way stop (ServerSpellFinish to its viewers, nothing more lands)
@@ -397,11 +398,11 @@ defmodule BezgelorWorld.Script.Actions do
 
   @verbs ~w(say yell whisper emote spawn despawn cast apply_aura move_to put patrol pause_patrol stop stop_casting hold
             set_faction set_flags clear_flags set_leash set_run_speed auto_attack set_interrupt_armor fixate engage show_fight threat_reset
-            evade set_health kill door advance_objective reset_objective quest_objective teleport objective_teleport cinematic
+            evade set_health kill door ride_route advance_objective reset_objective quest_objective teleport objective_teleport cinematic
             public_event set_phase world_phase timer cancel_timer cancel_timers signal packet log
             path_mission finish keep_used companion dismiss_companion start_script quest_push quest_finish tutorial match lua_event remove_aura visual visual_effect creation_effects_end fade fade_end leave_instance screen_effect screen_effect_end visual_effect_end pvp hurt push
             set_max_health set_damage_scale talking_head use_unit spent give_item give_credits mail stand_state keep_stand_state keep_scale
-            award touch settle pose face turn mount dismount ride_route halt_platform launch_platform residence_keeps)a
+            award touch settle pose face turn mount dismount halt_platform launch_platform residence_keeps)a
 
   @doc "Every action verb."
   def verbs, do: @verbs

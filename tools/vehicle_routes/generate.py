@@ -68,7 +68,7 @@ and whose internal description names a quest with a VirtualCollect step (QuestOb
 counts by itself). The step's marker stands for the vehicle: the record is the best spline from it, `at` is that
 spline's first travelled node, and a script puts the player in it there. The spline's own times (`speed` -1) when they
 are not its nodes' distances. `passenger_spell4_id` is the Spell4 that has the vehicle's own tags in its description
-("Q7414 - Freefall - Malgrave - 2 - RBG - Tier 1"): the rider's look on the way. One of them has such a spline: 58809 "Freefall - Q7414 - Malgrave", for "Leap from the top of
+("Q7414 - Freefall - Malgrave - 2 - RBG - Tier 1"): the rider's look on the way. One of these Taxis has such a spline: 58809 "Freefall - Q7414 - Malgrave", for "Leap from the top of
 Scourwind Peak" (13779): 20031 starts 23 m under the marker and ends beside the receiver, 25.6 s, as a recording of the
 ride shows it (docs/design/designed-values.md, "What Goes Up...: the leap from Scourwind Peak").
 

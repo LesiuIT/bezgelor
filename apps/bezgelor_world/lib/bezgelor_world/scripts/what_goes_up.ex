@@ -30,11 +30,15 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
 
   @freefall 58_809
   # Under the edge: within reach of the step's marker (WorldLocation2 28774), between the height the vehicle's spline
-  # starts at and well over the trail that goes round the peak (-507 to -520 within that reach).
+  # starts at and the first ledge under it (of the client's own rock, -444 and lower within that reach). A ledge at
+  # about -452 lies under the whole edge, and players walk on it; further down, as far as well over the trail round the
+  # peak (-507 to -520), only one who has come down fast since the last look is caught, whom a late look missed.
   @edge {1786.082, 3146.676}
-  @reach 43.0
+  @reach 38.0
   @caught_below -414.0
+  @over_the_ledge -442.0
   @over_the_trail -490.0
+  @drop 15.0
   @look_ms 250
 
   # -- Whirlygig's leap (times in ms from the accept, read from the recording at 5 to 12 frames a second)
@@ -77,18 +81,24 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
 
   # A timer of its own, not `update/2`: a zone with a script that wants every tick never rests (`Zone.EmptyZone`).
   @impl true
-  def on_load(_ctx), do: [{:timer, :look, @look_ms}]
+  # State: the height at the last look of each player with the step open.
+  def on_load(_ctx), do: {[{:timer, :look, @look_ms}], %{}}
 
   # (a look that failed started no other: the next player to come in does)
   @impl true
   def on_add_to_map(%{type: :player}, _ctx), do: [{:timer, :look, @look_ms}]
   def on_add_to_map(_entity, _ctx), do: :ok
 
-  @doc "Is `position` in the air under the edge of the peak, where the whirl takes who leaps?"
-  @spec falling?({number(), number(), number()}) :: boolean()
-  def falling?({x, y, z}) do
+  @doc """
+  Is a player at `position` in the air under the edge of the peak, where the whirl takes who leaps? `was`: their height
+  at the last look, nil when there was none.
+  """
+  @spec falling?({number(), number(), number()}, number() | nil) :: boolean()
+  def falling?({x, y, z}, was \\ nil) do
     {ex, ez} = @edge
-    y <= @caught_below and y >= @over_the_trail and :math.sqrt((x - ex) ** 2 + (z - ez) ** 2) <= @reach
+
+    :math.sqrt((x - ex) ** 2 + (z - ez) ** 2) <= @reach and y <= @caught_below and
+      (y >= @over_the_ledge or (y >= @over_the_trail and is_number(was) and was - y >= @drop))
   end
 
   @impl true
@@ -98,8 +108,7 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
       {yaw, _, _} = giver.rotation || {0.0, 0.0, 0.0}
 
       [
-        {:spawn, @whirlygig, giver.position,
-         only_for: player, tag: {:leaper, player}, yaw: yaw},
+        {:spawn, @whirlygig, giver.position, only_for: player, tag: {:leaper, player}, yaw: yaw},
         {:set_flags, leaper(player), %{passive: true, invulnerable: true, stationary: true}}
         | for(
             {ms, step} <- @scene,
@@ -126,7 +135,18 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
   def on_remove_from_map(_entity, _ctx), do: :ok
 
   @impl true
-  def on_timer(:look, _data, ctx), do: [{:timer, :look, @look_ms} | caught(ctx)]
+  def on_timer(:look, _data, ctx) do
+    open = with_the_step_open(ctx)
+    caught = for {guid, position} <- open, falling?(position, state(ctx)[guid]), do: guid
+
+    {[
+       {:timer, :look, @look_ms}
+       | Enum.flat_map(
+           caught,
+           &[{:ride_route, &1, @freefall}, {:advance_objective, &1, @objective, 1}]
+         )
+     ], Map.new(open, fn {guid, {_x, y, _z}} -> {guid, y} end)}
+  end
 
   def on_timer({:to_the_jump, _}, %{player: player}, _ctx),
     do: [{:say, leaper(player), {:text_id, @to_the_jump}}]
@@ -155,7 +175,10 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
     do: [{:emote, leaper(player), @arms, :silent}]
 
   def on_timer({:leap, _}, %{player: player}, _ctx),
-    do: [{:stand_state, leaper(player), 0}, {:pose, leaper(player), run([List.last(@along) | @leap], @leap_ms), :off_ground}]
+    do: [
+      {:stand_state, leaper(player), 0},
+      {:pose, leaper(player), run([List.last(@along) | @leap], @leap_ms), :off_ground}
+    ]
 
   def on_timer({:gone, _}, %{player: player}, ctx) do
     if Context.quest_state(ctx, player, @quest) == @accepted,
@@ -167,14 +190,13 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
 
   # -- helpers
 
-  defp caught(ctx) do
+  # The living players with the step open who ride nothing of ours yet: `[{guid, position}]`.
+  defp with_the_step_open(ctx) do
     for guid <- Context.players_on_quests(ctx, [@quest]),
         Context.quest_state(ctx, guid, @quest) == @accepted,
         Context.riding(ctx, guid) == nil,
         %{alive?: true, arriving?: false, position: position} <- [Context.player(ctx, guid)],
-        falling?(position),
-        action <- [{:ride_route, guid, @freefall}, {:advance_objective, guid, @objective, 1}],
-        do: action
+        do: {guid, position}
   end
 
   defp leaper(player), do: {:spawned, {:leaper, player}}
