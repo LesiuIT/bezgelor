@@ -4334,7 +4334,8 @@ Within each area the most gameplay-relevant entries come first.
   than 3 m above or below it, as with the mines (`Zone.Hazards`, `standing: true`; `Spell.Caster`, `aura_tick_of`). A tick takes
   its entry off the units it struck again (ServerSpellBuffRemove): the row lasts until removed (flag 0x2) and the aura's cast
   has no ServerSpellFinish. The recording shows nobody
-  standing in it, so the amount is the table's alone. Status: reference (circle, mist, pair), derived (damage), designed (who is struck).
+  standing in it, so the amount is the table's alone. Who wakes up from death is spared by mists and by the mines with a respite
+  for 5 s (ours, `@wake_respite_ms` in `Zone.Instance`): Wake Here wakes a player where they fell. Status: reference (circle, mist, pair), derived (damage), designed (who is struck).
 - **A unit whose quest spell takes it away stays until then for the player who hit it** (GitHub #3644). A quest spell's hit
   can take a used-up unit out of that player's view at once; a spell with a delayed DespawnUnit row on its primary target
   does it itself, for everybody, after the row's delay: the Soulrot Canister goes 1.2 s after the throw, in the blast, as in

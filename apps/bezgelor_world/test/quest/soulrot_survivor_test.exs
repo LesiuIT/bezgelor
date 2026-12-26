@@ -121,6 +121,26 @@ defmodule BezgelorWorld.Quest.SoulrotSurvivorTest do
     end
   end
 
+  test "who wakes up in the mist has five seconds to walk out of it", ctx do
+    saved = Application.get_env(:bezgelor_world, :death_overrides)
+    Application.put_env(:bezgelor_world, :death_overrides, %{countdown_ms: 0, cost: 0, wake_here_cooldown_ms: 0})
+
+    on_exit(fn ->
+      if saved,
+        do: Application.put_env(:bezgelor_world, :death_overrides, saved),
+        else: Application.delete_env(:bezgelor_world, :death_overrides)
+    end)
+
+    player = player(ctx, 3.0, luck: false)
+    assert {:ok, :killed} = Instance.death_admin(ctx.zone, player, :kill)
+    collect_packets(300)
+    :ok = Instance.resurrect(ctx.zone, player, BezgelorWorld.Death.flag(:wake_here))
+    assert eventually(fn -> health(ctx, player) > 0 end, 3_000)
+
+    assert ticks(ctx, collect_packets_for(4_000)) == []
+    assert eventually(fn -> ticks(ctx, collect_packets_for(500)) != [] end, 6_000)
+  end
+
   test "between the circle and the canister's reach the tick strikes nobody and sends nothing", ctx do
     player = player(ctx, 5.8)
     full = health(ctx, player)

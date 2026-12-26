@@ -10316,6 +10316,9 @@ defmodule BezgelorWorld.Zone.Instance do
         max(round((entity.max_health || 1) * fraction), 1)
       end)
 
+  # How long the blasts of mines and mists spare a player who just woke up (designed).
+  @wake_respite_ms 5_000
+
   # The death record (`ghost`) says the player is dead, not its health: a corpse something
   # healed (a level up while dead did, E6) is still woken rather than left dead while the
   # wake is logged.
@@ -10364,6 +10367,9 @@ defmodule BezgelorWorld.Zone.Instance do
 
       # What the worn items give and a change while dead did not (an imbuement finished by the party's kill).
       state = BezgelorWorld.EquipmentRefresh.sync_set_spells(put_in(state.player_info[guid].ghost, nil), guid)
+
+      # Wake Here wakes the player where they fell, maybe in a mist or beside a mine: time to walk out (Zone.Hazards `blast/3`).
+      state = update_player_info(state, guid, &Map.put(&1, :blast_respite_until, now() + @wake_respite_ms))
 
       # The auras of the event and of the place, and the scripts': a dead player who changed zone could cast none.
       send(self(), {:live_event_auras, guid})
