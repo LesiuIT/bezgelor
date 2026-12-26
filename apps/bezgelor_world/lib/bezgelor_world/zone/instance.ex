@@ -11883,7 +11883,7 @@ defmodule BezgelorWorld.Zone.Instance do
            MapSet.size(BezgelorWorld.Quest.StepForms.wanted(info[:quests])) == 0 do
         state
       else
-        place = step_form_place(state, position)
+        place = step_form_place(state, info, position)
         wanted = BezgelorWorld.Quest.StepForms.wanted(info[:quests], place, held)
 
         sync_step_forms(state, guid, held, wanted)
@@ -11937,18 +11937,18 @@ defmodule BezgelorWorld.Zone.Instance do
   end
 
   # Where a player is, for a quest's form (Quest.StepForms.place/0): the world this zone is, the position
-  # the zone has for the player, the area the client's map file gives at that position (nil where the map
-  # has none), and whether this zone is the world's own open map rather than a residence's or another
+  # the zone has for the player, the area the client's map file gives at that position (without the file the
+  # one the client reports), and whether this zone is the world's own open map rather than a residence's or another
   # instance's (a form is for the open world).
-  defp step_form_place(state, position) do
+  defp step_form_place(state, info, position) do
     %{
       world_id: state.zone_id,
       position: position,
       area:
-        case BezgelorData.ZoneMap.zone_at(state.zone_id, position) do
-          {:ok, area} -> area
-          _ -> nil
-        end,
+        BezgelorWorld.Quest.StepForms.area(
+          BezgelorData.ZoneMap.zone_at(state.zone_id, position),
+          info[:world_zone_id] || Map.get(info.character, :world_zone_id)
+        ),
       open: open_world?(state)
     }
   end

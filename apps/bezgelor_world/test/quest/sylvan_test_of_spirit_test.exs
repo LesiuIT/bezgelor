@@ -165,6 +165,27 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
     assert StepForms.wanted(done, hole, on) == MapSet.new()
   end
 
+  # A server without the client's zone map files knows the area by the client's report only.
+  test "without the map's file the form goes by the area the client reports" do
+    assert StepForms.area({:ok, 300}, 1_828) == 300
+    assert StepForms.area(:none, 300) == nil
+    assert StepForms.area(:unknown, 300) == 300
+    for none <- [0, nil], do: assert(StepForms.area(:unknown, none) == nil)
+
+    log =
+      QuestLog.new([
+        %{id: @quest, state: 1, flags: 2, objectives: [1, 1, 1, 0, 0, 0], reset: nil}
+      ])
+
+    # (at the first Dig Spot, over 100 m from Yaenna's own marker)
+    {_, at} = hd(@spots)
+    on = MapSet.new([@vind_form])
+    place = &%{world_id: 51, position: at, area: StepForms.area(:unknown, &1), open: true}
+
+    assert StepForms.wanted(log, place.(300)) == on
+    assert StepForms.wanted(log, place.(1_828), on) == MapSet.new()
+  end
+
   # Reports: "after Yaenna's transformation into a Vind the character's appearance does not
   # change and the tracking spell is refused". The quest text says "Speak to Yaenna to be
   # transformed"; the transformation is 36424, which nothing in the client data casts.
@@ -654,18 +675,22 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
       assert @bar_set in bar_sets(zone, guid)
     end
 
-    test "a player who dies in the glade has the form again when they wake", %{
+    test "a player who lost the form while dead in the glade has it again when they wake", %{
       id: id,
       zone: zone
     } do
       guid = enter_at_yaenna(zone, id, @yaenna_at, @glade)
       assert eventually(fn -> @vind_form in auras(zone, guid) end, form_window())
       assert {:ok, :killed} = Instance.death_admin(zone, guid, :kill)
-      _ = Instance.info(zone)
+
+      # (death leaves an aura without an end; this takes it off as a right-click on the buff does)
+      for cast_id <- form_grants(zone, guid), do: Instance.cancel_effect(zone, guid, cast_id)
+      assert eventually(fn -> @vind_form not in auras(zone, guid) end, 1_000), "still on"
+      refute @bar_set in bar_sets(zone, guid)
       assert {:ok, _} = Instance.death_admin(zone, guid, :revive)
 
       assert eventually(fn -> @vind_form in auras(zone, guid) end, form_window()),
-             "the form is on again after the death"
+             "no form after the wake"
 
       assert @bar_set in bar_sets(zone, guid)
     end

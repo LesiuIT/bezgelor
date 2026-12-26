@@ -28,7 +28,8 @@ defmodule BezgelorWorld.Quest.StepForms do
   (`WorldZone.ancestors/1`: 1806, a cave of the glade, but not 1828 beside it). A residence or an
   instance map is not the open world, and an area the map does not have there counts only at the step's
   own markers: a stale report of the glade is not the place. A form already on stays on over such ground
-  (`wanted/3`): the map has a hole of 32 m in the glade itself, beside the first Dig Spot. `wanted/1`
+  (`wanted/3`): the map has a hole of 32 m in the glade itself, beside the first Dig Spot. On a server
+  without the map's file (they are optional) the area is the one the client reports (`area/2`). `wanted/1`
   stays the log's alone, for a caller with no place to give.
 
   The form is put on without the 2 s cast 36424 has (designed): movement interrupts that one, and a
@@ -56,7 +57,7 @@ defmodule BezgelorWorld.Quest.StepForms do
 
   @typedoc """
   Where a player is, as the zone hands it over: the world this zone is, the position it has for the
-  player, the area the client's map file gives at that position (`nil` where the map has none), and
+  player, the area there (`area/2`; `nil` where the map has none), and
   whether this is the world's own open map rather than a residence or an instance map (`open`).
   """
   @type place :: %{
@@ -113,6 +114,16 @@ defmodule BezgelorWorld.Quest.StepForms do
   end
 
   defp open_rules(_log), do: []
+
+  @doc """
+  The area of a `place/0`: the map's (`BezgelorData.ZoneMap.zone_at/2`), or the client's last report where the server
+  has no file of the map. nil where the map has none: the report is not asked there, it may be of ground left behind.
+  """
+  @spec area({:ok, pos_integer()} | :none | :unknown, non_neg_integer() | nil) ::
+          pos_integer() | nil
+  def area({:ok, area}, _reported), do: area
+  def area(:unknown, reported) when is_integer(reported) and reported > 0, do: reported
+  def area(_none, _reported), do: nil
 
   @doc """
   Is `place` in a rule's own place: the open world of the WorldLocation2 its step before is done at, and
