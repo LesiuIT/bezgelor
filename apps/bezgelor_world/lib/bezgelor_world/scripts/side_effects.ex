@@ -55,7 +55,7 @@ defmodule BezgelorWorld.Scripts.SideEffects do
   @run_speed 7.0
   # How far from him they stop, and how far apart they set out (m).
   @man_stops 1.0
-  @woman_stops 2.6
+  @woman_stops 3.2
   @apart 2.0
 
   @please 560_160

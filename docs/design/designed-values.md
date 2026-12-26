@@ -10431,15 +10431,15 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   shows 562825, 562835, 562837 or 562842, by how many the player has read. The Exile's pages (48498) lie where the
   Dominion's (48500) were captured.
   Derived: the specialists set out from WorldLocation2 44986, which no table names and which faces him, 35 m away, with his
-  second line and at 7 m/s: so they arrive when they do in both recordings, where he had been drawn to places about 24 and
-  30 m from it (read off their minimaps).
+  second line and at 7 m/s: so they arrive when they do in both recordings, where he had been drawn to places about 24 m
+  (its minimap) and about 30 m (the same view in the client) from it.
   The lightning is that of the two quests' own guns (Spell4 69371 and 69511, group 15512), the strike and the trace on the target; the
   server sends the trace again every 3.5 s, since the client ends one sent by itself after 4 s. The three leave with Spell4 41121
   ("Generic Quest Teleport"), the one of six candidates that looks as recorded: the glow on the ground first, then the figure in
   pieces and the streaks going up; his smoke stays a moment longer.
   Designed: he is back 60 s after he was taken away (in the recordings he is not back after 8 s, the longest look at the
   camp); who gets the credit (as for a kill, group members included); a player who is not in the
-  zone at the hand-over fights him again. From the recordings, read by eye: the man stops 1 m from him, the woman 2.6 m; a
+  zone at the hand-over fights him again. From the recordings, read by eye: the man stops 1 m from him, the woman 3.2 m; a
   page's window (panel type 3, below the character) stays 6 s. Ours: they set out 2 m apart. The other faction's players do not see the specialists.
   Before, a second Anton (58789, who belongs to "Reckless Research") stood 3 m beside him, and using that one did the step.
   Where: `scripts/side_effects.ex`, `tools/designed_spawns/generate.py`. Test: `test/quest/side_effects_test.exs`,
