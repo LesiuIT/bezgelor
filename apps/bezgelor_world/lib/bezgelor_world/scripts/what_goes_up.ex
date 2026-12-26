@@ -8,8 +8,8 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
     * **Whirlygig's leap.** As the player accepts, Whirlygig (Creature2 43059) says that they can get to the jump, runs
       to the rock at the start of the client's Spline2 12991, stands there, goes on along that spline to the edge
       ("Follow meeeee!"), stands on it with his arms going round, leaps and is gone. The player sees a Whirlygig of
-      their own do it, and the one who gives the quest is out of their view until they have leapt too or dropped the
-      quest: he stays for everybody else.
+      their own do it, and the one who gives the quest is out of their view until they have leapt too, dropped the
+      quest or left the zone: he stays for everybody else.
     * **The player's leap** (QuestObjective 13779, a VirtualCollect of item 4284 that no unit gives). The step is done
       as the player has fallen from the edge (WorldLocation2 28774) to the height where Spline2 20031 starts, 23 m
       under it. There a whirl of wind takes them, off any mount: the vehicle "Freefall - Q7414" (58809,
@@ -29,12 +29,13 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
   # -- the player's leap
 
   @freefall 58_809
-  # Under the edge: within the client's own radius of the peak's top (WorldLocation2 28176) of the step's marker
-  # (28774), between the height the vehicle's spline starts at and well over the desert (terrain -640 to -665).
+  # Under the edge: within reach of the step's marker (WorldLocation2 28774), between the height the vehicle's spline
+  # starts at and well over the trail that goes round the peak (-507 to -520 within that reach).
   @edge {1786.082, 3146.676}
-  @reach 46.127
+  @reach 43.0
   @caught_below -414.0
-  @desert -600.0
+  @over_the_trail -490.0
+  @look_ms 250
 
   # -- Whirlygig's leap (times in ms from the accept, read from the recording at 5 to 12 frames a second)
 
@@ -70,25 +71,24 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
   @run_to_edge_ms 2_300
   @leap_ms 1_300
 
-  # Emotes row of the arms that go round on the edge.
-  @arms 314
+  # The arms that go round on the edge: Emotes 218 holds Default_MeleeTelegraph_Loop_02, a loop of 333 ms, the
+  # recording's beat; it is ended as he leaps, or he would fall with it.
+  @arms 218
 
+  # A timer of its own, not `update/2`: a zone with a script that wants every tick never rests (`Zone.EmptyZone`).
   @impl true
-  def update(_elapsed_ms, ctx) do
-    for guid <- Context.players_on_quests(ctx, [@quest]),
-        Context.quest_state(ctx, guid, @quest) == @accepted,
-        Context.riding(ctx, guid) == nil,
-        %{alive?: true, arriving?: false, position: position} <- [Context.player(ctx, guid)],
-        falling?(position),
-        action <- [{:ride_route, guid, @freefall}, {:advance_objective, guid, @objective, 1}],
-        do: action
-  end
+  def on_load(_ctx), do: [{:timer, :look, @look_ms}]
+
+  # (a look that failed started no other: the next player to come in does)
+  @impl true
+  def on_add_to_map(%{type: :player}, _ctx), do: [{:timer, :look, @look_ms}]
+  def on_add_to_map(_entity, _ctx), do: :ok
 
   @doc "Is `position` in the air under the edge of the peak, where the whirl takes who leaps?"
   @spec falling?({number(), number(), number()}) :: boolean()
   def falling?({x, y, z}) do
     {ex, ez} = @edge
-    y <= @caught_below and y >= @desert and :math.sqrt((x - ex) ** 2 + (z - ez) ** 2) <= @reach
+    y <= @caught_below and y >= @over_the_trail and :math.sqrt((x - ex) ** 2 + (z - ez) ** 2) <= @reach
   end
 
   @impl true
@@ -126,6 +126,8 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
   def on_remove_from_map(_entity, _ctx), do: :ok
 
   @impl true
+  def on_timer(:look, _data, ctx), do: [{:timer, :look, @look_ms} | caught(ctx)]
+
   def on_timer({:to_the_jump, _}, %{player: player}, _ctx),
     do: [{:say, leaper(player), {:text_id, @to_the_jump}}]
 
@@ -149,7 +151,7 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
     do: [{:emote, leaper(player), @arms, :silent}]
 
   def on_timer({:leap, _}, %{player: player}, _ctx),
-    do: [{:pose, leaper(player), run([List.last(@along) | @leap], @leap_ms)}]
+    do: [{:stand_state, leaper(player), 0}, {:pose, leaper(player), run([List.last(@along) | @leap], @leap_ms)}]
 
   def on_timer({:gone, _}, %{player: player}, ctx) do
     if Context.quest_state(ctx, player, @quest) == @accepted,
@@ -160,6 +162,16 @@ defmodule BezgelorWorld.Scripts.WhatGoesUp do
   def on_timer(_name, _data, _ctx), do: :ok
 
   # -- helpers
+
+  defp caught(ctx) do
+    for guid <- Context.players_on_quests(ctx, [@quest]),
+        Context.quest_state(ctx, guid, @quest) == @accepted,
+        Context.riding(ctx, guid) == nil,
+        %{alive?: true, arriving?: false, position: position} <- [Context.player(ctx, guid)],
+        falling?(position),
+        action <- [{:ride_route, guid, @freefall}, {:advance_objective, guid, @objective, 1}],
+        do: action
+  end
 
   defp leaper(player), do: {:spawned, {:leaper, player}}
 

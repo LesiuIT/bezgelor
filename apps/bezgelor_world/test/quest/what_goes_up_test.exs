@@ -8,7 +8,7 @@ defmodule BezgelorWorld.Quest.WhatGoesUpTest do
   """
   use BezgelorWorld.ScriptCase, async: false
 
-  alias BezgelorProtocol.{PacketWriter, TaxiFlight}
+  alias BezgelorProtocol.{Connection, PacketWriter, TaxiFlight}
   alias BezgelorProtocol.Packets.World.ServerEntityDestroy
   alias BezgelorWorld.Quest.{MemoryStore, QuestLog}
   alias BezgelorWorld.Scripts.WhatGoesUp
@@ -139,7 +139,66 @@ defmodule BezgelorWorld.Quest.WhatGoesUpTest do
       refute WhatGoesUp.falling?({1786.0, -655.0, 3147.0})
       refute WhatGoesUp.falling?(@edge)
       refute WhatGoesUp.falling?(@giver_at)
-      assert WhatGoesUp.falling?({1786.0, -500.0, 3147.0})
+      assert WhatGoesUp.falling?({1786.0, -450.0, 3147.0})
+      # 60 m from the marker, at a height that counts beside it.
+      refute WhatGoesUp.falling?({1786.0, -450.0, 3207.0})
+    end
+
+    test "who walks the trail round the peak with the step open is not taken", %{id: id, zone: zone} do
+      # On the patrol of a Dust Devil (Spline2 11004), beside a Secure-A-Lock, and on the patrol again.
+      refute WhatGoesUp.falling?({1791.3, -506.9, 3188.7})
+      refute WhatGoesUp.falling?({1807.7, -452.4, 3185.0})
+      accepted(id)
+      enter_at(zone, id, {1817.4, -516.6, 3148.3})
+      refute_receive {:connection_message, {:vehicle_route, _}}, 1_000
+      assert objectives(id) == [0]
+    end
+
+    test "looks that stopped start again with the next player", %{id: id, zone: zone} do
+      %{id: script} = script(zone, "WhatGoesUp")
+      hold_timers(zone, script, 0)
+      release_timers(zone, script)
+      accepted(id)
+      guid = enter_at(zone, id, @edge)
+      Instance.player_moved(zone, guid, @falling, nil)
+      assert_receive {:connection_message, {:vehicle_route, _}}, 2_000
+    end
+
+    test "the ride: off at once, down the spline, the rider set down and the whirl gone with it", %{id: id, zone: zone} do
+      before = Application.fetch_env!(:bezgelor_world, :vehicle_route_park_ms)
+      Application.put_env(:bezgelor_world, :vehicle_route_park_ms, 5_000)
+      on_exit(fn -> Application.put_env(:bezgelor_world, :vehicle_route_park_ms, before) end)
+
+      accepted(id)
+      guid = enter_at(zone, id, @edge)
+      Instance.player_moved(zone, guid, @falling, nil)
+      assert_receive {:connection_message, {:vehicle_route, flight}}, 2_000
+      # (the connection drops a flight that does not name the map it was offered on)
+      assert is_map_key(flight, :map_entry_ref)
+      collect_packets(300)
+
+      {[{:server_movement_control_remove, _}], state} = TaxiFlight.start(connection_state(zone, guid), flight)
+      assert %{vehicle: whirl, legs: [%{kind: :hold, ms: 0}, %{kind: :spline}]} = state.session_data.taxi_flight
+      assert is_integer(whirl)
+
+      {[], state} = leg_end(state)
+      collect_packets(300)
+      {[], state} = leg_end(state)
+      refute is_map_key(state.session_data, :taxi_flight)
+
+      landing = collect_packets_for(2_000)
+      gone = encode(%ServerEntityDestroy{guid: whirl})
+
+      assert [:server_vehicle_passenger_remove, :server_movement_control, :server_entity_destroy] =
+               for({op, data} <- landing,
+                 op in [:server_vehicle_passenger_remove, :server_movement_control] or data == gone,
+                 do: op
+               )
+
+      assert {:ok, %{position: at, rotation: {yaw, _, _}}} = Instance.get_entity(zone, guid)
+      assert distance(at, flight.destination.position) < 0.01
+      assert_in_delta yaw, elem(flight.destination.rotation, 0), 0.001
+      assert %{taxi: nil} = player_info(zone, guid)
     end
 
     test "Whirlygig's head and body are there for who has leapt, and for nobody before", %{
@@ -211,6 +270,27 @@ defmodule BezgelorWorld.Quest.WhatGoesUpTest do
       assert eventually(fn -> objectives(id) == [1] end, 2_000)
       assert_action(zone, {:show_to, ^guid, ^giver})
       assert script_errors(zone) in [[], %{}]
+    end
+
+    test "a player quicker than he is sees him leap to the end, and then the giver again",
+         %{id: id, zone: zone, guid: guid, giver: giver} do
+      assert_action(zone, {:hide_from, ^guid, ^giver})
+      Instance.player_moved(zone, guid, @falling, nil)
+      assert eventually(fn -> objectives(id) == [1] end, 2_000)
+      assert length(creatures_of(zone, @whirlygig, @giver_at, 60.0)) == 2
+      refute {:show_to, guid, giver} in Enum.map(actions(zone), &elem(&1, 1))
+
+      assert_action(zone, {:show_to, ^guid, ^giver}, 13_000)
+      assert eventually(fn -> length(creatures_of(zone, @whirlygig, @giver_at, 60.0)) == 1 end, 2_000)
+    end
+
+    test "the next player's scene starts from the giver, not from the first player's copy", %{id: id, zone: zone, guid: guid, giver: giver} do
+      MemoryStore.save_quest(id + 1, %{id: @before, state: 3, flags: 2, objectives: [1, 1], reset: nil})
+      # 26 m from the giver, nearer to where the copy runs to.
+      second = enter_at(zone, id + 1, {1818.0, -384.0, 3157.0})
+      assert_action(zone, {:say, {:spawned, {:leaper, ^guid}}, {:text_id, 396_786}}, 8_000)
+      Instance.quest_accept(zone, second, @quest)
+      assert_action(zone, {:hide_from, ^second, ^giver})
     end
 
     test "a player who leaves the zone in the middle of it leaves no Whirlygig behind",
@@ -287,6 +367,23 @@ defmodule BezgelorWorld.Quest.WhatGoesUpTest do
   defp encode(packet) do
     {:ok, writer} = packet.__struct__.write(packet, PacketWriter.new())
     PacketWriter.to_binary(writer)
+  end
+
+  defp connection_state({world_id, instance_id} = zone, guid) do
+    {:ok, entity} = Instance.get_entity(zone, guid)
+
+    %Connection{
+      connection_type: :world,
+      state: :authenticated,
+      buffer: <<>>,
+      session_data: %{world_id: world_id, instance_id: instance_id, entity_guid: guid, entity: entity}
+    }
+  end
+
+  # The flight's next leg: as when the current one's timer fires.
+  defp leg_end(state) do
+    %{ref: ref} = state.session_data.taxi_flight
+    TaxiFlight.handle({:taxi_flight, ref, :leg_end}, state)
   end
 
   defp zone_pid({world_id, instance_id}),

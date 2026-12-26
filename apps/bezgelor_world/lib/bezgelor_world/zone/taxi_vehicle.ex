@@ -68,8 +68,8 @@ defmodule BezgelorWorld.Zone.TaxiVehicle do
     * on a route that lets its rider off in the air (`let_off_event`) it neither turns nor
       comes down: `touchdown/3` and `set_down/1` come as it passes the node, and it goes on
       along its spline, to the spline's end at most, until it is removed;
-    * one that took its rider in the air (`BezgelorWorld.VehicleRoutes`, `taken_in_air`) goes as the
-      rider gets off (`park_ms: 0`): a whirl of wind does not stay parked.
+    * one that took its rider in the air (`BezgelorWorld.VehicleRoutes`, `taken_in_air`) does not
+      turn to the destination's facing on its spline and goes as the rider gets off (`park_ms: 0`): a whirl of wind does not stay parked.
   """
 
   alias BezgelorProtocol.Packets.World.{

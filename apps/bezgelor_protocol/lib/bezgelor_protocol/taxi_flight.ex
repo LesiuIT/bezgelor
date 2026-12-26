@@ -108,7 +108,7 @@ defmodule BezgelorProtocol.TaxiFlight do
   One leg of a flight: on the pad (`:hold`), a straight path (`:path`, the
   climb, a connection between hops or the descent: `landing: true`) or a hop's
   spline (`:spline`). `ms` is how long it lasts. A quest vehicle's last leg,
-  when its route has no descent, also has `turn`: the rotation it turns to
+  when its route has no descent, can also have `turn`: the rotation it turns to
   `turn_ms/0` before the leg ends.
   """
   @type leg ::
