@@ -124,6 +124,8 @@ defmodule BezgelorWorld.Script.Actions do
     * `{:pose, who, [{ms, position, look}]}` - a scene's track (`BezgelorWorld.Script.Scene`): one
       sample puts it at the position looking at the point; several are one motion through them;
       `{:pose, who, samples, :still}` carries it (no movement animation of its own)
+    * `{:leave, who}` - gone for everyone, as with `:despawn`, but a unit of the world is back at its place, as a new one, after the
+      respawn time of its rank, as when a spell's DespawnUnit effect takes it (`BezgelorWorld.Spell.UnitEffects`)
     * `{:stop, who}`
     * `{:pause_patrol, who, ms}` - stand still for `ms`, then walk on along the patrol
     * `{:stop_casting, who}` - the casts it has under way stop (ServerSpellFinish to its viewers, nothing more lands)
@@ -391,7 +393,7 @@ defmodule BezgelorWorld.Script.Actions do
     * `{:log, level, message}`
   """
 
-  @verbs ~w(say yell whisper emote spawn despawn cast apply_aura move_to put patrol pause_patrol stop stop_casting hold
+  @verbs ~w(say yell whisper emote spawn despawn leave cast apply_aura move_to put patrol pause_patrol stop stop_casting hold
             set_faction set_flags clear_flags set_leash set_run_speed auto_attack set_interrupt_armor fixate engage show_fight threat_reset
             evade set_health kill door advance_objective reset_objective quest_objective teleport objective_teleport cinematic
             public_event set_phase world_phase timer cancel_timer cancel_timers signal packet log

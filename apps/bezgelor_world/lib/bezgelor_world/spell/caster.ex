@@ -2291,6 +2291,9 @@ defmodule BezgelorWorld.Spell.Caster do
   # ServerSpellGo only when it reaches somebody. It strikes players and units a player owns.
   defp aura_tick?(request), do: is_integer(Map.get(request, :aura_tick_of))
 
+  defp aura_strikes?(%{aura_takes: guids}, guid, _unit) when is_list(guids), do: guid in guids
+  defp aura_strikes?(_cast, _guid, unit), do: Faction.player_side?(unit)
+
   defp struck_entries_gone(_cast_id, []), do: []
 
   defp struck_entries_gone(cast_id, guids),
@@ -2859,6 +2862,10 @@ defmodule BezgelorWorld.Spell.Caster do
 
             # (the aura goes on, so its cast has no ServerSpellFinish; its entry on whom it struck ends here, or the client
             # would keep it there after they left the circle: the row lasts until it is removed)
+            # (one that is for somebody stays on them: `aura_takes`)
+            Map.get(cast, :aura_tick) == true and is_list(Map.get(cast, :aura_takes)) ->
+              {caster, []}
+
             Map.get(cast, :aura_tick) == true ->
               struck = for %{unit_id: guid} <- infos, guid != unit.guid, do: guid
               {caster, struck_entries_gone(cast_id, struck)}
@@ -4863,8 +4870,9 @@ defmodule BezgelorWorld.Spell.Caster do
     }
 
     # One tick of an aura its unit always carries (`aura_tick?/1`): the tick of a field that began long ago (`field_step/2`,
-    # `field_row/3`, `go_packet/3`). It strikes only players and units a player owns.
-    cast = Map.put(cast, :aura_tick, aura_tick?(request))
+    # `field_row/3`, `go_packet/3`). It strikes only players and units a player owns; with `aura_takes` the players named
+    # there, who keep what it does to them until it is taken off them (`Zone.AirCircles`).
+    cast = Map.merge(cast, %{aura_tick: aura_tick?(request), aura_takes: Map.get(request, :aura_takes)})
 
     cast =
       if cast.aura_tick,
@@ -5696,7 +5704,7 @@ defmodule BezgelorWorld.Spell.Caster do
     # The tick of an aura a unit always carries strikes players and units a player owns only (`aura_tick?/1`).
     telegraphed =
       if Map.get(cast, :aura_tick) == true,
-        do: Enum.filter(telegraphed, fn {_t, _guid, target} -> Faction.player_side?(target.unit) end),
+        do: Enum.filter(telegraphed, fn {_t, guid, target} -> aura_strikes?(cast, guid, target.unit) end),
         else: telegraphed
 
     # "Yourself or an ally" (Triage, Runic Healing, the Esper's banners): the caster is one of the units such an

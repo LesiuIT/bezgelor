@@ -1784,6 +1784,13 @@ defmodule BezgelorWorld.Zone.ScriptHooks do
   defp apply_action(state, key, {:settle, who, :idle}, _e),
     do: update_creatures(state, units(state, key, who), &CreatureCombat.script_settle(&1, now()))
 
+  defp apply_action(state, key, {:leave, who}, effect) do
+    Enum.reduce(units(state, key, who), state, fn guid, state ->
+      state = effect.(state, {:release_riders, guid})
+      %{state | zone_creatures: Creatures.despawn_unit(state.zone_creatures, guid)}
+    end)
+  end
+
   defp apply_action(state, key, {:stop, who}, _e),
     do: update_creatures(state, units(state, key, who), &CreatureCombat.script_stop(&1, now()))
 
