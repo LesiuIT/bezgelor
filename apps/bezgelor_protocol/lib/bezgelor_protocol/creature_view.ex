@@ -200,8 +200,8 @@ defmodule BezgelorProtocol.CreatureView do
   @doc """
   The aura a unit carries for as long as it stands (`BezgelorData.StandingAuras`), `[]` when it has none or is dead: a
   ServerSpellStart and a ServerSpellGo with no ServerSpellFinish after them, so the client keeps the telegraph and the
-  visual on the unit. A ServerSpellFinish comes first: the client keeps a cast it was not told the end of beyond the
-  unit's own end, and a start with the id of one it holds plays nothing new (`BezgelorWorld.Spell.Caster`, `next_cast_id`).
+  visual on the unit. A ServerSpellFinish comes first: a start with the id of a cast the client still
+  holds re-uses the old spell object (`BezgelorWorld.Spell.Caster`, `next_cast_id`).
   """
   @spec standing_aura_packets(map()) :: [{atom(), binary()}]
   def standing_aura_packets(%{ai: %{state: :dead}}), do: []
@@ -215,7 +215,8 @@ defmodule BezgelorProtocol.CreatureView do
 
   # SpellEffectType Fluff: a row that only holds the spell's visuals on its target.
   @effect_fluff 0x11
-  @caster_and_target 0x7
+  # TargetInfo flags: the caster's own entry, as `BezgelorWorld.Spell.Caster` sends it for a spell that strikes others.
+  @caster 0x1
 
   defp open_cast_packets(%{guid: guid, position: position} = entity, spell4_id) do
     cast_id = BezgelorData.StandingAuras.cast_id(guid)
@@ -247,7 +248,7 @@ defmodule BezgelorProtocol.CreatureView do
       server_spell_go: %ServerSpellGo{
         server_unique_id: cast_id,
         primary_destination: position,
-        target_infos: [%{unit_id: guid, target_flags: @caster_and_target, effects: held}],
+        target_infos: [%{unit_id: guid, target_flags: @caster, effects: held}],
         initial_positions: initial,
         telegraph_positions: telegraphs
       }

@@ -212,6 +212,7 @@ defmodule BezgelorWorld.Spell.Caster do
 
   alias BezgelorProtocol.Packets.World.{
     ServerCombatLog,
+    ServerSpellBuffRemove,
     ServerSpellCastResult,
     ServerSpellConfirmCast,
     ServerSpellCooldownStart,
@@ -2286,8 +2287,13 @@ defmodule BezgelorWorld.Spell.Caster do
   # A cast that is one tick of an aura its unit has carried since it stands there (`BezgelorData.StandingAuras`; the request's
   # `aura_tick_of` is the id the client knows that aura by). The client was shown it with the unit
   # (`BezgelorProtocol.CreatureView`), so the tick sends no ServerSpellStart and no ServerSpellFinish, and a
-  # ServerSpellGo only when it strikes somebody.
+  # ServerSpellGo only when it reaches somebody. It strikes players and units a player owns.
   defp aura_tick?(request), do: is_integer(Map.get(request, :aura_tick_of))
+
+  defp struck_entries_gone(_cast_id, []), do: []
+
+  defp struck_entries_gone(cast_id, guids),
+    do: [{:to_all, :server_spell_buff_remove, encode(%ServerSpellBuffRemove{server_unique_id: cast_id, targets: guids})}]
 
   # The tick of a field: the shortest tickTime of its periodic Damage, Transference and area Proxy rows (0: none).
   defp field_tick(spell4) do
@@ -2850,9 +2856,11 @@ defmodule BezgelorWorld.Spell.Caster do
             not last? ->
               {caster, [{:schedule, max(Enum.at(steps, index + 1).at - step.at, 0), cast_id}]}
 
-            # (the aura goes on, so its cast has no ServerSpellFinish)
+            # (the aura goes on, so its cast has no ServerSpellFinish; its entry on whom it struck ends here, or the client
+            # would keep it there after they left the circle: the row lasts until it is removed)
             Map.get(cast, :aura_tick) == true ->
-              {caster, []}
+              struck = for %{unit_id: guid} <- infos, guid != unit.guid, do: guid
+              {caster, struck_entries_gone(cast_id, struck)}
 
             # (a script's `hold_finish_ms` holds a proxied cast's Finish too: Wrathbone's Magma Rock circle, 77000, a
             # proxy of his cast, was taken down at its last execution, before the rock landed, a tester, 2026-12-11)
@@ -2905,9 +2913,10 @@ defmodule BezgelorWorld.Spell.Caster do
   # The attack an execution is part of, for the deflects that are counted by attack
   # (`ForcedAction.spend_deflect/3`): a cast with its phases, its damage rows and the casts it
   # proxies are one, each pulse of a channel or a held cast is one of its own (as for the attack
-  # from stealth, `opener`). Designed (docs/design/designed-values.md, Sentinel).
+  # from stealth, `opener`). A tick of an aura a unit always carries is such a pulse: all its ticks have one cast id.
+  # Designed (docs/design/designed-values.md, Sentinel).
   defp attack(cast, cast_id, unit, now) do
-    if cast.kind == :channel or repeats?(cast),
+    if cast.kind == :channel or repeats?(cast) or Map.get(cast, :aura_tick) == true,
       do: {unit.guid, cast_id, now},
       else: Map.get(cast, :attack) || {unit.guid, cast_id}
   end
@@ -4830,7 +4839,8 @@ defmodule BezgelorWorld.Spell.Caster do
       # Each of its hit areas takes the units inside it, also areas of identical geometry (a script's: Smashy's two
       # circles hit twice), `select_targets/5`.
       every_area: Map.get(request, :every_area, false),
-      # A field: its telegraphs strike whoever stands in them at each tick, for the spell's duration (`field_step/2`).
+      # A field: its telegraphs strike whoever stands in them at each tick, for the spell's duration (`field_step/2`); an
+      # aura tick only players and units a player owns.
       field: laid? or Map.get(request, :field, false) == true or aura_tick?(request),
       # One tick of an aura its unit always carries (`aura_tick?/1`).
       aura_tick: aura_tick?(request),
@@ -4949,7 +4959,7 @@ defmodule BezgelorWorld.Spell.Caster do
           if start_telegraphs != [] and not Map.get(request, :track, false), do: [{:hold_facing, yaw(unit)}], else: []
       end
 
-    if start_telegraphs != [],
+    if start_telegraphs != [] and not cast.aura_tick,
       do: log_telegraph_start(unit, cast_id, spell4, request, start_telegraphs)
 
     # (the aura already lies round its unit: nothing turns and nothing starts)
@@ -5661,6 +5671,12 @@ defmodule BezgelorWorld.Spell.Caster do
               end
             ),
           do: {t, candidate.guid, target(@target_telegraph, candidate)}
+
+    # The tick of an aura a unit always carries strikes players and units a player owns only (`aura_tick?/1`).
+    telegraphed =
+      if Map.get(cast, :aura_tick) == true,
+        do: Enum.filter(telegraphed, fn {_t, _guid, target} -> Faction.player_side?(target.unit) end),
+        else: telegraphed
 
     # "Yourself or an ally" (Triage, Runic Healing, the Esper's banners): the caster is one of the units such an
     # area chooses from, the only one when nobody else is near (Spell.AoeTargets `counts_caster/2`, GitHub #2777).

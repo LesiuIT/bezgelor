@@ -9,7 +9,7 @@ defmodule BezgelorWorld.Quest.SoulrotSurvivorTest do
   """
   use BezgelorDb.DataCase, async: false
 
-  import BezgelorWorld.CombatCase, only: [spawn_creature: 3, view: 2]
+  import BezgelorWorld.CombatCase, only: [move: 3, spawn_creature: 3, view: 2]
 
   import BezgelorWorld.ScriptCase,
     only: [start_zone: 1, connection: 0, enter: 3, collect_packets: 1, collect_packets_for: 1, eventually: 2]
@@ -44,7 +44,7 @@ defmodule BezgelorWorld.Quest.SoulrotSurvivorTest do
     })
 
     {world, 1} = zone = start_zone(scripts: [])
-    canister = spawn_creature(world, @spot, creature_id: @canister, faction: @osun, level: 38, health: 1_000)
+    canister = spawn_creature(world, @spot, creature_id: @canister, faction: @osun, level: 38, health: 1_000, entity_type: 10)
     %{character: character, zone: zone, canister: canister}
   end
 
@@ -80,38 +80,78 @@ defmodule BezgelorWorld.Quest.SoulrotSurvivorTest do
   end
 
   test "the mist hurts who stands in it, every 500 ms", ctx do
-    player = player(ctx, 3.0)
+    player = player(ctx, 7.0)
     full = health(ctx, player)
+    step(ctx, player, 3.0)
     packets = collect_packets_for(1_900)
-    left = health(ctx, player)
-    assert left < full
+    assert health(ctx, player) < full
 
     # Its ticks are Gos of the cast the client knows: nothing starts, nothing ends.
-    cast = StandingAuras.cast_id(ctx.canister)
-    gos = for {:server_spell_go, <<^cast::little-32, _::bits>>} <- packets, do: :go
-    # (1.9 s hold four ticks; one more can have waited in the mailbox, and a busy machine drops some)
-    assert length(gos) in 2..5
+    # (1.9 s hold four ticks; a busy machine drops some.)
+    assert length(ticks(ctx, packets)) in 2..5
     refute Enum.any?(packets, &(elem(&1, 0) in [:server_spell_start, :server_spell_finish]))
   end
 
-  test "outside the circle nobody is hurt", ctx do
-    player = player(ctx, 7.0)
+  test "a tick names only whom it struck, and takes its entry off them again, at every client", ctx do
+    # The row lasts until it is removed, and the aura's cast has no end: left there, the client kept the debuff on a player
+    # who had walked out.
+    cast = StandingAuras.cast_id(ctx.canister)
+    player = player(ctx, 7.0, luck: false)
+    step(ctx, player, 3.0)
+
+    removal = fn -> receive do: ({:sent, :server_spell_buff_remove, data, _} -> data), after: (5_000 -> nil) end
+    assert_receive {:sent, :server_spell_go, <<^cast::little-32, _::bits>> = go, _}, 5_000
+    assert [%{unit_id: ^player}] = ServerMessages.decode(:server_spell_go, go).targets
+    assert <<^cast::little-32, _::bits>> = data = removal.()
+    assert :binary.match(data, <<ctx.canister::little-32>>) == :nomatch
+  end
+
+  test "between the circle and the canister's reach the tick strikes nobody and sends nothing", ctx do
+    player = player(ctx, 5.8)
     full = health(ctx, player)
-    packets = collect_packets_for(1_500)
+    packets = collect_packets_for(1_200)
+    # (it did tick)
+    assert Map.has_key?(canister_state(ctx), :hazard_ready_at)
     assert health(ctx, player) == full
     refute Keyword.has_key?(packets, :server_spell_go)
   end
 
+  test "outside its reach nobody is hurt", ctx do
+    player = player(ctx, 7.0)
+    full = health(ctx, player)
+    packets = collect_packets_for(1_200)
+    assert health(ctx, player) == full
+    refute Keyword.has_key?(packets, :server_spell_go)
+  end
+
+  test "a captive in the circle is spared, the player beside it is not", ctx do
+    # A Kel Ulgar Captive (38197, faction 363) stands 4.9 m from a canister, in the cage of "Unchained" (7905).
+    {x, y, z} = @spot
+    {world, 1} = ctx.zone
+    captive = spawn_creature(world, {x - 4.9, y, z}, creature_id: 38_197, faction: 363, level: 38, health: 10_000)
+    player = player(ctx, 7.0, luck: false)
+    step(ctx, player, 3.0)
+
+    struck =
+      for {:server_spell_go, go} <- ticks(ctx, collect_packets_for(1_900)),
+          %{unit_id: unit} <- ServerMessages.decode(:server_spell_go, go).targets,
+          do: unit
+
+    assert player in struck
+    refute captive in struck
+  end
+
   test "a grenade from outside the circle counts at once; the canister goes with the blast, 1.2 s on", ctx do
     player = player(ctx, 9.0)
+    thrown = System.monotonic_time(:millisecond)
     throw_grenade(ctx, player)
     assert eventually(fn -> objectives(ctx) == [1] end, 5_000)
-
-    # It still stands while the grenade flies ...
-    refute destroyed?(collect_packets_for(700), ctx.canister)
+    # The hit does not take it from the thrower's view: it stands while the grenade flies ...
+    refute MapSet.member?(Instance.hidden_units(ctx.zone, player), ctx.canister)
     # ... and goes for everybody.
-    assert destroyed?(collect_packets_for(1_500), ctx.canister)
-    assert Instance.creatures_in_range(ctx.zone, @spot, 5.0) == []
+    assert eventually(fn -> Instance.creatures_in_range(ctx.zone, @spot, 5.0) == [] end, 10_000)
+    assert System.monotonic_time(:millisecond) - thrown >= 1_200
+    assert destroyed?(collect_packets(200), ctx.canister)
   end
 
   test "Kiyai and Andro sit in boxes on the Ulgar Skybridge" do
@@ -131,12 +171,25 @@ defmodule BezgelorWorld.Quest.SoulrotSurvivorTest do
     creature |> Creatures.view_state() |> CreatureView.packets_for()
   end
 
-  # An Exile of level 38, `metres` from the canister.
-  defp player(ctx, metres) do
+  defp canister_state(ctx), do: Enum.find(Instance.creatures_in_range(ctx.zone, @spot, 5.0), &(&1.entity.guid == ctx.canister))
+
+  # The canister's Gos among `packets`.
+  defp ticks(ctx, packets) do
+    cast = StandingAuras.cast_id(ctx.canister)
+    Enum.filter(packets, &match?({:server_spell_go, <<^cast::little-32, _::bits>>}, &1))
+  end
+
+  defp step(ctx, player, metres) do
+    {x, y, z} = @spot
+    move(ctx.zone, player, {x + metres, y, z})
+  end
+
+  # An Exile of level 38, `metres` from the canister (`luck: false`: no hit is deflected).
+  defp player(ctx, metres, opts \\ []) do
     {x, y, z} = @spot
     conn = connection()
     row = [class: 1, level: 38, faction_id: 167]
-    player = enter(ctx.zone, conn, id: ctx.character, position: {x + metres, y, z}, character: row)
+    player = enter(ctx.zone, conn, [id: ctx.character, position: {x + metres, y, z}, character: row] ++ opts)
     view(ctx.canister, conn)
     collect_packets(100)
     player

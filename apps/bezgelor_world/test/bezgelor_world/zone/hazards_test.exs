@@ -173,6 +173,11 @@ defmodule BezgelorWorld.Zone.HazardsTest do
     end
   end
 
+  test "every standing hazard is shown with the unit, and every standing aura strikes" do
+    standing = for {id, %{standing: true, spell: spell}} <- Hazards.all(), into: %{}, do: {id, spell}
+    assert standing == BezgelorData.StandingAuras.all()
+  end
+
   # The client draws a TelegraphDamage row with targetTypeFlags 0 or 0x2 and neither 0x1000 nor
   # 0x4000 on the cast's primary target, moving with it (WildStar64.exe 0x140546e60). The server
   # must place such a row where that target stands, or the circle the player sees is not where
