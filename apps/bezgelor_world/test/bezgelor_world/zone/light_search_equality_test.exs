@@ -122,7 +122,10 @@ defmodule BezgelorWorld.Zone.LightSearchEqualityTest do
 
     for {player, found?} <- [{@owner, true}, {@owner + 1, false}] do
       private =
-        update_in(state.zone_creatures.creatures[guid].spawn_def, &Map.put(&1 || %{}, :only_for, player))
+        update_in(
+          state.zone_creatures.creatures[guid].spawn_def,
+          &Map.put(&1 || %{}, :only_for, player)
+        )
 
       assert Instance.trap_foe(private, @owner, position, 1.0, 0) == guid == found?
     end

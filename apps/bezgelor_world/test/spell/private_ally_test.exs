@@ -117,11 +117,14 @@ defmodule BezgelorWorld.Spell.PrivateAllyTest do
 
     # (what the rule of the search leaves, whomever the spell would then choose)
     taken = fn caster ->
-      search = Map.update!(search, :units_near_where, fn near -> fn at, r, keep? ->
-        found = near.(at, r, keep?)
-        send(self(), {:found, Enum.map(found, & &1.guid)})
-        found
-      end end)
+      search =
+        Map.update!(search, :units_near_where, fn near ->
+          fn at, r, keep? ->
+            found = near.(at, r, keep?)
+            send(self(), {:found, Enum.map(found, & &1.guid)})
+            found
+          end
+        end)
 
       AoeTargets.select(cast, search.unit.(caster), search, &Caster.damageable?/2)
       assert_receive {:found, guids}
