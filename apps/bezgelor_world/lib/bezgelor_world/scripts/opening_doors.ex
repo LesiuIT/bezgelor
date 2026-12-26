@@ -18,7 +18,13 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
   use BezgelorWorld.Script, map: 2173, kind: :instanced_map
 
   alias BezgelorData.{PublicEvents, Store}
-  alias BezgelorProtocol.Packets.World.ServerStoryTextUnit
+
+  alias BezgelorProtocol.Packets.World.{
+    ServerPublicEventObjectiveStatusUpdate,
+    ServerStoryTextUnit,
+    ServerUnitInUse
+  }
+
   alias BezgelorWorld.Cinematic.{OpeningDoorsGenesis, OpeningDoorsRescue}
   alias BezgelorWorld.Lore.Datacubes
   alias BezgelorWorld.Progress.PlayerCache
@@ -80,10 +86,8 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
     [@lab_cube],
     [@briefing],
     [@mainframe],
-    [@earth_fire],
-    [@earth, @fire],
-    [@water_air],
-    [@holdout],
+    [@earth_fire, @water_air],
+    [@earth, @fire, @holdout],
     [@life],
     [@life_boss],
     [@logic],
@@ -125,6 +129,21 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
     @personnel => [command: 19_000]
   }
   @hushes [:contest, :constructs, :command]
+  # How long after a console, or the talk in the chamber, the tracker names the next step (LovOx8tUx18, read at half a
+  # second: 0:51, 3:08, 3:25, 5:15, 7:42, 10:29, 11:15 and 12:55). Everything else moves it on at once.
+  @named_ms %{
+    @core => 15_000,
+    @security => 4_000,
+    @personnel => 14_000,
+    @earth_fire => 3_500,
+    @water_air => 2_000,
+    @life => 5_000,
+    @logic => 4_500,
+    @speak => 12_000
+  }
+  # What leaves the tracker at once all the same: the other transfer's step, and the talk.
+  @unnamed %{@earth_fire => @water_air, @water_air => @earth_fire, @speak => @speak}
+  @cued [@security, @personnel, @earth_fire, @water_air, @speak, @escape]
   @avatar_place 38_796
   @security_guide 38_782
   @personnel_guide 38_783
@@ -132,6 +151,9 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
   @chamber_pad 38_984
   @exit 38_712
   @drusera 48_318
+  # The same figure under the name "Mysterious Apparition".
+  @apparition 50_421
+  @below 20.0
   @avatar 48_320
   @cubes [
     {@lab_cube, 48_443, 48_444, 573},
@@ -152,6 +174,8 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
 
   @definition %{
     sequence: @sequence,
+    # The player chooses which transfer comes first (`transfers/2`).
+    script_activates: [@earth_fire, @water_air],
     locations: %{
       @investigate => @meeting,
       @meet => @meeting,
@@ -317,7 +341,8 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
       {:cancel_timer, {:rescue_scene, guid}},
       {:cancel_timer, {:evacuate, guid}},
       {:cancel_timer, {:holdout, guid}},
-      {:cancel_timer, {:transfer, guid}}
+      {:cancel_timer, {:transfer, guid}},
+      {:cancel_timer, {:tracker, guid}}
     ] ++
       for(what <- @hushes, do: {:cancel_timer, {:hush, what, guid}}) ++
       Hazards.stop(guid) ++
@@ -328,6 +353,7 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
     do:
       [
         remove_guide(guid),
+        remove_apparition(guid),
         {:cancel_timer, {:forget, guid}},
         {:cancel_timer, {:guide_cast, guid}} | stop_encounters(guid)
       ] ++ Controls.restore(guid) ++ Epilogue.clear(guid) ++ chamber_visibility(guid, :show_to)
@@ -373,7 +399,15 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
           []
       end
 
-    Controls.replay(guid, event, spent) ++ pods ++ chamber
+    # The scene that gives her name ended with the visit.
+    named =
+      cond do
+        Context.spawned(ctx, {:apparition, guid}) == [] -> []
+        Context.spawned(ctx, {:guide, guid}) == [] -> wait_below(guid) ++ name_her(guid)
+        true -> name_her(guid)
+      end
+
+    Controls.replay(guid, event, spent) ++ pods ++ chamber ++ named
   end
 
   defp chamber_visibility(guid, action),
@@ -396,6 +430,7 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
       |> Map.put(:fires, fires)
       |> Map.update(:cues, %{}, &Map.delete(&1, guid))
       |> Map.update(:hush, %{}, &Map.delete(&1, guid))
+      |> Map.update(:held, %{}, &Map.delete(&1, guid))
       |> Map.update(:looks, %{}, &Map.delete(&1, guid))
 
     {warnings ++ Contest.stop(guid, token) ++ stop ++ actions, runs}
@@ -532,11 +567,21 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
     farewell =
       case objective do
         @cube -> Enum.flat_map(chamber_drusera(ctx), &Epilogue.farewell(guid, &1))
-        @lab_cube -> Scenes.play(guid, :cube)
+        @lab_cube -> lab_cube_scene(ctx, guid)
         _ -> []
       end
 
     {event, actions ++ farewell}
+  end
+
+  # A cube the player knows counts as the Command Construct falls: she puts the Avatar to sleep all the same.
+  defp lab_cube_scene(ctx, guid) do
+    cond do
+      Context.spawned(ctx, :avatar) == [] -> Scenes.play(guid, :cube)
+      guide_at(ctx, guid, @control) -> Scenes.play(guid, :cube_in_sleep)
+      # (`{:guide_cast, guid}` plays `:late_sleep` when she is back)
+      true -> []
+    end
   end
 
   defp chamber_drusera(ctx) do
@@ -549,12 +594,37 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
 
   defp introduce(guid) do
     [
-      {:spawn, @drusera, marker(@meeting),
-       tag: {:guide, guid}, only_for: guid, faction: 219, birth: true},
-      {:set_flags, guide(guid), %{passive: true, invulnerable: true}},
-      {:cast, guide(guid), 48_593, guide(guid)}
+      {:spawn, @apparition, marker(@meeting),
+       tag: {:apparition, guid}, only_for: guid, faction: 219, birth: true},
+      {:set_flags, apparition(guid), %{passive: true, invulnerable: true}},
+      {:cast, apparition(guid), 48_593, apparition(guid)}
     ] ++ Scenes.play(guid, :intro)
   end
+
+  # No message to the client renames a unit: Drusera takes the apparition's place. Her model rises from the floor for
+  # some 2 s whenever a client is sent her, so she does that below it, out of sight and out of reach, and is put on the
+  # apparition's spot when her name is due.
+  defp wait_below(guid) do
+    {x, y, z} = marker(@meeting)
+
+    [
+      {:spawn, @drusera, {x, y - @below, z},
+       tag: {:guide, guid}, only_for: guid, faction: 219, keep_height: true},
+      {:set_flags, guide(guid), %{passive: true, invulnerable: true}}
+    ]
+  end
+
+  defp name_her(guid), do: [{:put, guide(guid), marker(@meeting)}, remove_apparition(guid)]
+
+  # The step's target group names the apparition too, and the client would offer the talk with her: a unit in use has
+  # no mark and no prompt. The recording shows neither before her name.
+  defp unnamed(ctx, guid) do
+    for unit <- Context.spawned(ctx, {:apparition, guid}),
+        do: {:packet, guid, %ServerUnitInUse{unit_id: unit, in_use: true}}
+  end
+
+  defp apparition(guid), do: {:spawned, {:apparition, guid}}
+  defp remove_apparition(guid), do: {:despawn, apparition(guid)}
 
   # She is somewhere else than she was: she dissolves there and takes shape here.
   defp place_guide(guid, at, towards) do
@@ -654,11 +724,14 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
       {:place, :console} -> to_console(ctx, guid)
       {:place, :mainframe} -> place_guide(guid, @beside_mainframe, marker(39_022))
       :looks -> looks(ctx, guid, event_of(state(ctx)[guid]))
+      :unnamed -> unnamed(ctx, guid) ++ wait_below(guid)
+      :named -> name_her(guid)
       :dismiss -> [remove_guide(guid)]
     end
   end
 
   defp speaker(guid, :guide), do: guide(guid)
+  defp speaker(guid, :apparition), do: apparition(guid)
   defp speaker(_guid, :avatar), do: {:spawned, :avatar}
   defp speaker(guid, {:panel, id}), do: Controls.voice(guid, id)
   defp speaker(_guid, who), do: who
@@ -692,7 +765,11 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
             amount = credit(objective, event)
             {event, out} = step(event, objective, guid, Context.now(ctx), amount)
             {hide, runs} = consume(ctx, runs, guid, objective, event, pod)
-            actions = actions ++ packets(out, guid) ++ hide ++ cleared(guid, objective, event)
+            {held, runs} = name_step(runs, guid)
+
+            actions =
+              actions ++ held ++ packets(out, guid) ++ hide ++ cleared(guid, objective, event)
+
             {actions, Map.put(runs, guid, event)}
         end
       end
@@ -749,10 +826,8 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
   end
 
   defp cleared(guid, id, event) when id in [@earth, @fire] do
-    if active?(event, @water_air),
-      do: [
-        {:talking_head, guid, {:text, 442_789, @drusera}} | Controls.transferred(guid, 48_306)
-      ],
+    if done?(event, @earth) and done?(event, @fire),
+      do: [transferred(guid, event, @water_air) | Controls.transferred(guid, 48_306)],
       else: []
   end
 
@@ -765,6 +840,13 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
     ]
   end
 
+  # Her line after a transfer, while the `other` one waits and once both are done. Which one comes first is the player's
+  # choice; the recordings show earth and fire first.
+  defp transferred(guid, event, other) do
+    texts = if done?(event, other), do: 442_816..442_818, else: [442_789]
+    {:talking_head, guid, lines(@drusera, texts)}
+  end
+
   @impl true
   def on_timer(:check, _data, ctx) do
     {fights, players} = Map.pop(state(ctx), :fights, %{})
@@ -774,6 +856,7 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
     {contests, players} = Map.pop(players, :contests, %{})
     {fires, players} = Map.pop(players, :fires, %{})
     {hush, players} = Map.pop(players, :hush, %{})
+    {held, players} = Map.pop(players, :held, %{})
     {looked, players} = Map.pop(players, :looks, %{})
 
     {actions, runs} =
@@ -786,10 +869,11 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
     active_run? = Enum.any?(Context.players(ctx), &Map.has_key?(runs, &1.guid))
     timer = if active_run?, do: [{:timer, :check, @check_ms}], else: []
     avatar = if map_size(runs) == 0, do: [{:despawn, {:spawned, :avatar}}], else: []
-    runs = Map.put(runs, :hush, Map.take(hush, Map.keys(runs)))
+    present = Map.keys(runs)
+    runs = Map.merge(runs, %{hush: Map.take(hush, present), held: Map.take(held, present)})
     {screens, looked} = screens(ctx, runs, looked)
     {prompts, runs} = cues(ctx, runs, seen)
-    escaping = for {guid, @escape} <- runs.cues, do: guid
+    escaping = for {guid, stages} <- runs.cues, @escape in stages, do: guid
     {warnings, fires} = FireWarnings.sync(ctx, escaping, fires)
     {beams, runs} = contests(ctx, runs, contests)
     holders = MapSet.new(fighters(ctx, runs, @holdout), &elem(&1, 0))
@@ -822,6 +906,8 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
     end
   end
 
+  def on_timer({:tracker, guid}, _data, ctx), do: name_step(state(ctx), guid)
+
   def on_timer({:hush, what, guid}, _data, ctx) do
     {[],
      update_in(state(ctx), [Access.key(:hush, %{}), Access.key(guid, [])], &List.delete(&1, what))}
@@ -836,7 +922,7 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
         @holdout,
         panel_says(ctx, guid, 444_181) ++
           Controls.transferred(guid, 48_307) ++
-          [{:talking_head, guid, lines(@drusera, 442_816..442_818)}]
+          [transferred(guid, event, @earth_fire)]
       )
     else
       _ -> :ok
@@ -976,7 +1062,7 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
 
           {clear ++ actions, Map.put(state(ctx), guid, {:rescuing, event})}
         else
-          {[], Map.put(state(ctx), guid, event)}
+          {[escape_status(guid, event, :active)], Map.put(state(ctx), guid, event)}
         end
 
       _ ->
@@ -1020,8 +1106,11 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
       # If the player died while the rescue was playing, allow another attempt.
       _ ->
         case state(ctx)[guid] do
-          {:rescuing, event} -> {[], Map.put(state(ctx), guid, event)}
-          _ -> :ok
+          {:rescuing, event} ->
+            {[escape_status(guid, event, :active)], Map.put(state(ctx), guid, event)}
+
+          _ ->
+            :ok
         end
     end
   end
@@ -1061,20 +1150,20 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
     {actions, current} =
       Enum.reduce(runs, {[], %{}}, fn {guid, run}, {actions, current} ->
         with %PublicEvent{} = event <- run,
-             %{alive?: true, position: pos} <- Context.player(ctx, guid),
-             stage when not is_nil(stage) <-
-               Enum.find(
-                 [@security, @personnel, @earth_fire, @water_air, @speak, @escape],
-                 &active?(event, &1)
-               ) do
-          if seen[guid] == stage do
-            {actions, Map.put(current, guid, stage)}
-          else
-            case cue(ctx, guid, stage, pos) do
-              [] -> {actions, current}
-              out -> {actions ++ out, Map.put(current, guid, stage)}
+             %{alive?: true, position: pos} <- Context.player(ctx, guid) do
+          # (one stage, not a list, in a run from before this)
+          known = List.wrap(seen[guid])
+
+          {out, known} =
+            for stage <- @cued, active?(event, stage), stage not in known, reduce: {[], known} do
+              {out, known} ->
+                case cue(ctx, guid, stage, pos) do
+                  [] -> {out, known}
+                  more -> {out ++ more, [stage | known]}
+                end
             end
-          end
+
+          {actions ++ out, Map.put(current, guid, known)}
         else
           _ -> {actions, current}
         end
@@ -1359,7 +1448,10 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
         # The model's birth sequence plays at the threshold of Core Control,
         # well after the player has loaded into the arrival hall.
         intro =
-          if Context.spawned(ctx, {:guide, guid}) == [], do: introduce(guid), else: []
+          if Context.spawned(ctx, {:guide, guid}) ++ Context.spawned(ctx, {:apparition, guid}) ==
+               [],
+             do: introduce(guid),
+             else: []
 
         if near_marker?(player.position, @meeting, @talk_range) do
           {event, out} = check_step(ctx, guid, run, @investigate)
@@ -1381,8 +1473,12 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
         {event, packets ++ Elements.stop(guid, :chamber) ++ Epilogue.stop(guid) ++ scene}
 
       active?(run, @escape) and at_exit?(player.position) ->
+        # The step leaves the tracker as the blast throws the player down.
         {{:blasting, run},
-         Epilogue.stop(guid) ++ Hazards.stop_attacks(guid) ++ Hazards.blast(guid)}
+         [
+           escape_status(guid, run, :succeeded)
+           | Epilogue.stop(guid) ++ Hazards.stop_attacks(guid) ++ Hazards.blast(guid)
+         ]}
 
       true ->
         {run, []}
@@ -1401,13 +1497,93 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
 
   defp advance(ctx, guid, event, objective, extra) do
     {event, out} = step(event, objective, guid, Context.now(ctx))
-    {packets(out, guid) ++ extra, Map.put(state(ctx), guid, event)}
+    {held, runs} = name_step(Map.put(state(ctx), guid, event), guid)
+    {packets, runs} = hold_step(runs, guid, objective, packets(out, guid))
+    {held ++ packets ++ extra, runs}
+  end
+
+  # The tracker names the step after a console once the scene it starts is said. The step itself is taken: a reload is
+  # sent the event as it stands (`arrive/2`), and the next console, talk, kill or end of the holdout first sends what is
+  # still held.
+  defp hold_step(runs, guid, objective, packets) do
+    case @named_ms[objective] do
+      nil ->
+        {packets, runs}
+
+      ms ->
+        gone = @unnamed[objective]
+
+        {now, later} =
+          Enum.split_with(
+            packets,
+            &match?(
+              {:packet, _, %ServerPublicEventObjectiveStatusUpdate{objective_id: ^gone}},
+              &1
+            )
+          )
+
+        {now ++ [{:timer, {:tracker, guid}, ms}],
+         Map.update(runs, :held, %{guid => later}, &Map.put(&1, guid, later))}
+    end
+  end
+
+  defp name_step(runs, guid) do
+    case Map.pop(Map.get(runs, :held, %{}), guid) do
+      {nil, _} ->
+        {[], runs}
+
+      {packets, held} ->
+        {[{:cancel_timer, {:tracker, guid}} | packets], Map.put(runs, :held, held)}
+    end
+  end
+
+  defp escape_status(guid, event, status) do
+    step = event.objectives[@escape]
+
+    view = %{
+      status: status,
+      count: step.count,
+      dynamic_max: step.dynamic_max,
+      ratio: step.ratio
+    }
+
+    {:packet, guid, %ServerPublicEventObjectiveStatusUpdate{objective_id: @escape, status: view}}
   end
 
   defp step(event, objective, guid, now, amount \\ 1) do
+    # (a run keeps the definition it began with, one from before the free order the old sequence)
+    event = %{event | definition: @event_definition}
     {event, out} = PublicEvent.advance(event, objective, amount, now, guid)
+    {event, changes} = transfers(event, now)
     {event, updates} = PublicEvent.tick(event, now)
-    {event, out ++ updates}
+    {event, out ++ changes ++ updates}
+  end
+
+  # After the mainframe both transfers are open, in either order. The one the player starts takes the other off the
+  # tracker until it is over (LovOx8tUx18, 4:57 to 5:19; the client's two rows are alike).
+  defp transfers(event, now) do
+    {off, on} =
+      cond do
+        not done?(event, @mainframe) ->
+          {[], []}
+
+        done?(event, @earth_fire) and not (done?(event, @earth) and done?(event, @fire)) ->
+          {[@water_air], [@earth, @fire]}
+
+        done?(event, @water_air) and not done?(event, @holdout) ->
+          {[@earth_fire], [@holdout]}
+
+        true ->
+          {[], [@earth_fire, @water_air]}
+      end
+
+    changes =
+      Enum.map(off, &{:deactivate, &1}) ++ Enum.map(on, &{:activate, &1})
+
+    Enum.reduce(changes, {event, []}, fn {change, id}, {event, out} ->
+      {event, more} = apply(PublicEvent, change, [event, id, now])
+      {event, out ++ more}
+    end)
   end
 
   # Each event has exactly one member. Don't forward event reward or spawn actions.
@@ -1422,6 +1598,7 @@ defmodule BezgelorWorld.Scripts.OpeningDoors do
   defp event_of({phase, event}) when phase in [:blasting, :rescuing], do: event
   defp event_of(event), do: event
 
+  defp done?(event, id), do: match?(%{status: :succeeded}, event.objectives[id])
   defp active?(event, id), do: match?(%{status: :active}, event.objectives[id])
 
   defp quest_id(ctx, guid) do

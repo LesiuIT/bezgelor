@@ -8,8 +8,13 @@ defmodule BezgelorWorld.Scripts.OpeningDoors.Scenes do
   """
 
   @scenes %{
-    # She gives her name as "Mysterious Apparition" (Creature2 50421's).
-    intro: [{2_500, {:say, :guide, 441_243, 455_730}}],
+    # She gives her name as the Mysterious Apparition (Creature2 50421), and is Drusera, whom the player can talk to, 5.5 s
+    # later.
+    intro: [
+      {300, :unnamed},
+      {2_500, {:say, :apparition, 441_243}},
+      {8_000, :named}
+    ],
     meeting: [
       {1, {:say, :guide, 441_244}},
       {9_000, {:say, :guide, 441_245}},
@@ -41,11 +46,18 @@ defmodule BezgelorWorld.Scripts.OpeningDoors.Scenes do
       {3_000, {:say, :guide, 441_267}},
       {7_500, {:say, :guide, 441_268}}
     ],
-    # The cube is read already: nothing of it.
+    # The cube is read already, as on every visit after the first: she speaks of what comes after it.
     late_sleep: [
       {1, {:say, :guide, 441_257}},
       {1_500, {:say, :avatar, 441_259}},
-      {3_000, {:say, :guide, 441_267}}
+      {3_000, {:say, :guide, 441_267}},
+      {7_500, {:say, :guide, 532_278}}
+    ],
+    # It counts in the moment she begins.
+    cube_in_sleep: [
+      {1_500, {:say, :avatar, 441_259}},
+      {3_000, {:say, :guide, 441_267}},
+      {7_500, {:say, :guide, 532_278}}
     ],
     cube: [{1_000, {:say, :guide, 532_278}}],
     briefing: [
@@ -66,6 +78,7 @@ defmodule BezgelorWorld.Scripts.OpeningDoors.Scenes do
       {2_000, {:calls, [6601, 6602]}}
     ],
     water_air: [
+      {1, :dismiss},
       {1, {:say, {:panel, 48_307}, 442_795, 440_415}},
       {3_000, {:say, {:panel, 48_307}, 442_796, 440_415}},
       {6_000, {:calls, [6604, 6605]}}

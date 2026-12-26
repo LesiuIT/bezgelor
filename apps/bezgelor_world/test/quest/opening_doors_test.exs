@@ -56,6 +56,9 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
   @datacube_place 39_027
   @direction_marker 41_093
   @drusera 48_318
+  @apparition 50_421
+  # The tracker names these steps some time after the console that leads to them.
+  @named_later [1741, 1742, 1744, 1748, 1749, 1751, 1753]
   @avatar 48_320
   @avatar_back 39_041
   @drusera_back 39_042
@@ -209,16 +212,35 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     player = enter_lab(zone, @player, connection())
     assert_event_started()
     assert creatures_of(zone, @drusera, position(@meeting), 10.0) == []
+    hold_timers(zone, script(zone, "OpeningDoors").id)
     move(zone, player, offset(position(@meeting), 12.0))
-    drusera = find_actor(zone, @drusera, @meeting, player)
-    assert Instance.get_creature(zone, drusera).spawn_def.birth
-    guide = {:spawned, {:guide, player}}
-    assert_action(zone, {:cast, ^guide, 48_593, ^guide})
+    apparition = find_actor(zone, @apparition, @meeting, player)
+    assert Instance.get_creature(zone, apparition).spawn_def.birth
+    unnamed = {:spawned, {:apparition, player}}
+    assert_action(zone, {:cast, ^unnamed, 48_593, ^unnamed})
     assert script_state(zone, "OpeningDoors")[player].objectives[1769].status == :active
     move(zone, other, position(@meeting))
     move(zone, player, position(@meeting))
     assert_objective(1768, 1)
-    assert ^drusera = find_actor(zone, @drusera, @meeting, player)
+    assert ^apparition = find_actor(zone, @apparition, @meeting, player)
+
+    # She says her name as the Mysterious Apparition, and is Drusera, on the same spot, 5.5 s later. Nobody can talk to
+    # her before that.
+    assert private(zone, @drusera, position(@meeting), 1.0, player) == []
+    Instance.entity_interact(zone, player, apparition)
+    assert [{300, _}, {2_500, {:say, _, 441_243}}, {8_000, _}] = scene_steps(player, :intro)
+    introduce(zone, player)
+
+    # The client would offer the talk with her: the step's target group has both.
+    assert_action(
+      zone,
+      {:packet, ^player, %World.ServerUnitInUse{unit_id: ^apparition, in_use: true}}
+    )
+
+    assert says?(zone, player, 441_243)
+    assert Instance.get_creature(zone, apparition) == nil
+    introduce(zone, other)
+    drusera = find_actor(zone, @drusera, @meeting, player)
     other_guide = find_actor(zone, @drusera, @meeting, other)
     refute drusera == other_guide
     Instance.entity_interact(zone, player, other_guide)
@@ -238,6 +260,167 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     assert_wave(zone, [])
     assert_pending(@player)
     assert script_errors(zone) == []
+  end
+
+  test "one Drusera stands at the entrance after a reload or a relog in her first scene",
+       %{zone: zone} do
+    seed(@player)
+
+    for placed? <- [false, true], way <- [:reload, :relog] do
+      conn = connection()
+      player = enter_lab(zone, @player, conn)
+      assert_event_started()
+      hold_timers(zone, script(zone, "OpeningDoors").id)
+      move(zone, player, position(@meeting))
+      assert_objective(1768, 1)
+      find_actor(zone, @apparition, @meeting, player)
+
+      # Drusera waits below the floor already, where nobody can talk to her.
+      if placed? do
+        trigger(zone, "OpeningDoors", :on_timer, [{:scene, player}, [{0, :unnamed}]])
+        assert [below] = private(zone, @drusera, position(@meeting), 30.0, player)
+        assert elem(below.entity.position, 1) < elem(position(@meeting), 1) - 15
+        Instance.entity_interact(zone, player, below.entity.guid)
+        refute_objective(1740, 1)
+      end
+
+      player =
+        case way do
+          :reload ->
+            transfer_within(zone, player, conn, position(@meeting), 2597)
+
+          :relog ->
+            assert {:ok, saved, _} = Instance.leave_status(zone, player)
+            reconnect(zone, saved, connection(), @quest)
+        end
+
+      assert private(zone, @apparition, position(@meeting), 3.0, player) == []
+      assert [drusera] = private(zone, @drusera, position(@meeting), 3.0, player)
+
+      Instance.entity_interact(zone, player, drusera.entity.guid)
+      assert eventually(fn -> status(zone, player, 1740) == :active end, 3_000)
+
+      assert {:ok, _, _} = Instance.transfer_out(zone, player)
+      assert creatures_of(zone, @drusera, position(@meeting), 3.0) == []
+      collect_packets(50)
+    end
+
+    assert script_errors(zone) == []
+  end
+
+  test "the escape leaves the tracker at the blast, and comes back when the rescue fails", %{
+    zone: zone
+  } do
+    seed(@player)
+    player = enter_lab(zone, @player, connection())
+    assert_event_started()
+    hold_timers(zone, script(zone, "OpeningDoors").id, 0)
+    to_step(zone, player, 1770)
+
+    # Dead as the scene should begin, then dead while it plays.
+    for {phase, n} <- [{:rescue_scene, 1}, {:evacuate, 2}] do
+      move(zone, player, @report_position)
+      move(zone, player, {0.0, -148.21, -250.5})
+      trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
+      assert match?({:blasting, _}, script_state(zone, "OpeningDoors")[player])
+      assert escape_updates(zone, player, :succeeded) == n
+
+      if phase == :evacuate,
+        do: trigger(zone, "OpeningDoors", :on_timer, [{:rescue_scene, player}, nil])
+
+      assert escape_updates(zone, player, :active) == n - 1
+      assert {:ok, :killed} = Instance.death_admin(zone, player, :kill)
+      trigger(zone, "OpeningDoors", :on_timer, [{phase, player}, nil])
+      assert escape_updates(zone, player, :active) == n
+      assert status(zone, player, 1770) == :active
+      assert {:ok, :revived} = Instance.death_admin(zone, player, :revive)
+    end
+
+    assert_pending(@player)
+    assert script_errors(zone) == []
+  end
+
+  defp escape_updates(zone, player, status) do
+    Enum.count(actions(zone), fn {_, action} ->
+      match?(
+        {:packet, ^player,
+         %World.ServerPublicEventObjectiveStatusUpdate{
+           objective_id: 1770,
+           status: %{status: ^status}
+         }},
+        action
+      )
+    end)
+  end
+
+  # The tracker names the step after a console later than the step counts.
+  test "what the tracker waits for is sent once, in order, and not after a reload", %{zone: zone} do
+    seed(@player)
+    conn = connection()
+    player = enter_lab(zone, @player, conn)
+    assert_event_started()
+    hold_timers(zone, script(zone, "OpeningDoors").id, 0)
+
+    # A reload in the wait: the event as it stands, and nothing after it.
+    to_step(zone, player, 1740)
+    use_console(zone, player, 48_304, @core, 1741)
+    refute_objective(1741, 1)
+    trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
+    assert [_ | _] = held(zone, player)
+    player = transfer_within(zone, player, conn, position(@arena), 2597)
+    assert_event_started()
+    assert held(zone, player) == nil
+    refute {:tracker, player} in timers(zone)
+    trigger(zone, "OpeningDoors", :on_timer, [{:tracker, player}, nil])
+    refute_objective(1741, 1)
+
+    # The next console within the wait of the one before.
+    to_step(zone, player, 1743)
+    use_console(zone, player, 48_303, @security, 1742)
+    use_console(zone, player, 48_302, @personnel, 1744)
+    trigger(zone, "OpeningDoors", :on_timer, [{:tracker, player}, nil])
+    trigger(zone, "OpeningDoors", :on_timer, [{:tracker, player}, nil])
+    assert [{1742, 1, 0}, {1744, 1, 0}] = updates([1742, 1744])
+    assert held(zone, player) == nil
+    assert script_errors(zone) == []
+  end
+
+  test "another member's kill first names the step it counts for", %{zone: zone} do
+    seed(@player)
+    seed(@other_player)
+    fighter = enter_lab(zone, @other_player, connection(other_player_relay()))
+    player = enter_lab(zone, @player, connection())
+    assert_event_started()
+    hold_timers(zone, script(zone, "OpeningDoors").id, 0)
+    to_step(zone, fighter, 1741)
+    move(zone, fighter, position(@arena))
+    trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
+    [construct] = assert_wave(zone, [48_130])
+    to_step(zone, player, 1740)
+    use_console(zone, player, 48_304, @core, 1741)
+    move(zone, player, position(@arena))
+    kill(zone, fighter, construct)
+    assert eventually(fn -> module_count(zone, player) == 5 end, 3_000)
+    trigger(zone, "OpeningDoors", :on_timer, [{:tracker, player}, nil])
+    assert [{1741, 1, 0}, {1741, 1, 5}] = updates([1741])
+    assert script_errors(zone) == []
+  end
+
+  defp use_console(zone, player, id, marker, next) do
+    unit = find_actor(zone, id, marker)
+    move(zone, player, Instance.get_creature(zone, unit).entity.position)
+    cast(zone, player, id, unit, next)
+    assert eventually(fn -> status(zone, player, next) == :active end, 6_000)
+  end
+
+  defp held(zone, player), do: (script_state(zone, "OpeningDoors")[:held] || %{})[player]
+
+  # What the client has been told of these steps since the last look, in order.
+  defp updates(ids) do
+    for {:server_public_event_objective_update, data} <- collect_packets(300),
+        {id, _, _} = update <- [decode_objective(data)],
+        id in ids,
+        do: update
   end
 
   test "the current wave survives a reload, resets on a wipe and ends on departure", %{zone: zone} do
@@ -379,6 +562,177 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     assert script_errors(zone) == []
   end
 
+  # {console, its marker, its steps, the first of them, the step off the tracker meanwhile}
+  @transfers [
+    {48_306, @earth_fire, [1748, 1802], 1748, 1778},
+    {48_307, @water_air, [1749], 1749, 1777}
+  ]
+
+  @tag timeout: 180_000
+  test "the transfer that waits comes back after a reload, a death or a relog during the other one",
+       %{zone: zone} do
+    seed(@player)
+
+    for {console, marker, steps, next, waiting} <- @transfers, way <- [:reload, :death, :relog] do
+      conn = connection()
+      player = enter_lab(zone, @player, conn)
+      assert_event_started()
+      to_step(zone, player, 1747)
+      activate(zone, player, 48_305, @mainframe, 1777)
+      assert status(zone, player, 1778) == :active
+
+      terminal = find_actor(zone, console, marker)
+      assert eventually(fn -> Instance.get_creature(zone, terminal)[:busy] != true end, 6_000)
+
+      activate(zone, player, console, marker, next)
+      pid = GenServer.whereis(Instance.via_tuple(elem(zone, 0), elem(zone, 1)))
+
+      player =
+        case way do
+          :reload ->
+            transfer_within(zone, player, conn, position(marker), 2597)
+
+          :death ->
+            assert {:ok, :killed} = Instance.death_admin(zone, player, :kill)
+            trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
+            assert {:ok, :revived} = Instance.death_admin(zone, player, :revive)
+            player
+
+          :relog ->
+            assert {:ok, saved, _} = Instance.leave_status(zone, player)
+            reconnect(zone, saved, connection(), @quest)
+        end
+
+      if way != :death, do: assert_event_started()
+      assert GenServer.whereis(Instance.via_tuple(elem(zone, 0), elem(zone, 1))) == pid
+      for id <- steps, do: assert(status(zone, player, id) == :active)
+      assert status(zone, player, waiting) == :inactive
+      move(zone, player, position(marker))
+      trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
+
+      if waiting == 1777 do
+        trigger(zone, "OpeningDoors", :on_timer, [{:holdout, player}, nil])
+      else
+        # (the last cores fall: `clear_lab` plays the fights)
+        finish_cores(zone, player)
+      end
+
+      assert eventually(fn -> status(zone, player, waiting) == :active end, 3_000)
+      assert {:ok, _, _} = Instance.transfer_out(zone, player)
+    end
+
+    assert script_errors(zone) == []
+  end
+
+  # Both pairs of each core, from the decanters.
+  defp finish_cores(zone, player) do
+    for {id, objective} <- [{48_370, 1748}, {51_159, 1802}], index <- [0, 1] do
+      pod = Enum.at(creatures_of(zone, id, position(@earth_room), 30.0), index)
+      move(zone, player, offset(pod.entity.position, 6.0))
+      cast(zone, player, id, pod.entity.guid, objective * 10 + index)
+
+      pack = fn ->
+        found =
+          for kind <- [48_086, 48_059, 48_268, 48_271],
+              c <- creatures_of(zone, kind, position(@earth_room), 70.0),
+              c.entity.health > 0,
+              do: c.entity.guid
+
+        if length(found) == 2, do: found
+      end
+
+      for mob <- eventually(pack, 4_000), do: kill(zone, player, mob)
+    end
+  end
+
+  @tag timeout: 120_000
+  test "two players take the transfers at the same time, each their own", %{zone: zone} do
+    seed(@player)
+    seed(@other_player)
+    earth = enter_lab(zone, @player, connection())
+    water = enter_lab(zone, @other_player, connection(other_player_relay()))
+    assert_event_started()
+
+    for player <- [earth, water] do
+      to_step(zone, player, 1747)
+      to_step(zone, player, 1777)
+    end
+
+    trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
+    activate(zone, earth, 48_306, @earth_fire, 1748)
+    terminal = find_actor(zone, 48_307, @water_air)
+    move(zone, water, offset(Instance.get_creature(zone, terminal).entity.position, -6.0))
+    Instance.activate_unit(zone, water, terminal, :cast, 1749)
+    name_step(zone, water, 1749)
+
+    assert status(zone, earth, 1778) == :inactive
+    assert status(zone, earth, 1749) == :inactive
+    assert status(zone, water, 1777) == :inactive
+    assert status(zone, water, 1748) == :inactive
+
+    for {player, id} <- [{earth, 48_306}, {water, 48_307}] do
+      marker = if id == 48_306, do: @earth_fire, else: @water_air
+      assert [_] = private(zone, 65_355, position(marker), 10.0, player)
+      other = if player == earth, do: water, else: earth
+      assert private(zone, 65_355, position(marker), 10.0, other) == []
+    end
+
+    # The pressure and its hazard are the water player's, the decanters' pack the earth player's.
+    trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
+    assert {holders, _} = script_state(zone, "OpeningDoors")[:holdout]
+    assert MapSet.to_list(holders) == [water]
+    refute action?(zone, {:timer, {:holdout, earth}, 155_000})
+    finish_cores(zone, earth)
+    assert eventually(fn -> status(zone, earth, 1778) == :active end, 3_000)
+    assert status(zone, water, 1749) == :active
+    assert status(zone, water, 1777) == :inactive
+    trigger(zone, "OpeningDoors", :on_timer, [{:holdout, water}, nil])
+    assert eventually(fn -> status(zone, water, 1777) == :active end, 3_000)
+    assert status(zone, earth, 1778) == :active
+    assert status(zone, earth, 1749) == :inactive
+    assert script_errors(zone) == []
+  end
+
+  test "a run from before the free order goes on", %{zone: zone} do
+    seed(@player)
+    player = enter_lab(zone, @player, connection())
+    assert_event_started()
+    to_step(zone, player, 1777)
+    {world, instance} = zone
+
+    # Earth and Fire alone was open, then its cores, then Water and Air; a cue was one stage.
+    :sys.replace_state(Instance.via_tuple(world, instance), fn state ->
+      update_in(state.scripts.instances[{:map, OpeningDoors, nil}], fn script ->
+        run = script.state[player]
+        water = %{run.objectives[1778] | status: :inactive}
+
+        definition = %{
+          Map.delete(run.definition, :script_activates)
+          | sequence:
+              Enum.flat_map(run.definition.sequence, fn
+                [1777, 1778] -> [[1777], [1748, 1802], [1778], [1749]]
+                [1748, 1802, 1749] -> []
+                step -> [step]
+              end)
+        }
+
+        old = %{run | definition: definition, objectives: Map.put(run.objectives, 1778, water)}
+        %{script | state: Map.merge(script.state, %{player => old, cues: %{player => 1777}})}
+      end)
+    end)
+
+    activate(zone, player, 48_306, @earth_fire, 1748)
+    assert status(zone, player, 1778) == :inactive
+    finish_cores(zone, player)
+    assert eventually(fn -> status(zone, player, 1778) == :active end, 3_000)
+    assert status(zone, player, 1749) == :inactive
+    activate(zone, player, 48_307, @water_air, 1749)
+    trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
+    trigger(zone, "OpeningDoors", :on_timer, [{:holdout, player}, nil])
+    assert eventually(fn -> status(zone, player, 1750) == :active end, 3_000)
+    assert script_errors(zone) == []
+  end
+
   test "the chamber's datacube waits for the line that offers it, for its owner too, but not after a reload",
        %{zone: zone} do
     seed(@player)
@@ -415,6 +769,72 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     assert script_errors(zone) == []
   end
 
+  @tag timeout: 120_000
+  test "a whole visit with all three datacubes known: none stops a line, and no step stays held",
+       %{
+         zone: zone
+       } do
+    seed(@player)
+    on_exit(fn -> PlayerCache.delete(@player) end)
+    PlayerCache.put_datacubes(@player, Map.new(573..575, &{{:datacube, &1}, 1}))
+    conn = connection()
+    player = enter_lab(zone, @player, conn)
+    assert_event_started()
+    start_combat(zone, player)
+
+    # Core Control: his cube counts as the Command Construct falls, from the middle of the room, while Drusera is
+    # still on her way back to the console, or as she is there already.
+    to_step(zone, player, 1744)
+    move(zone, player, position(@arena))
+    trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
+    [construct] = assert_wave(zone, [48_135])
+    kill(zone, player, construct)
+    assert eventually(fn -> status(zone, player, 2471) == :active end, 3_000)
+    for id <- [441_259, 441_267, 532_278], do: assert_later(zone, player, id)
+
+    assert eventually(
+             fn -> creatures_of(zone, @avatar, position(@avatar_place), 40.0) == [] end,
+             9_000
+           )
+
+    talk(zone, player, @briefing)
+    assert eventually(fn -> status(zone, player, 1747) == :active end, 3_000)
+
+    # The lab: with the last boss, and the pad is lit where the player stands.
+    to_step(zone, player, 1753)
+    move(zone, player, position(@mainframe))
+    trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
+    kill(zone, player, boss_on_pad(zone, 48_136, @logic_boss))
+    assert eventually(fn -> status(zone, player, 1755) == :active end, 3_000)
+    assert_action(zone, {:talking_head, ^player, [{:text, 442_833, _}, {:text, 442_834, _}]})
+
+    # The chamber: only with the line that offers it, wherever the player stands by then.
+    player = through_pad(zone, player, conn, "in", @chamber_pad)
+    assert_event_started()
+    assert eventually(fn -> status(zone, player, 1756) == :active end, 3_000)
+    trigger(zone, "OpeningDoors", :on_timer, [{:chamber_guide, player}, nil])
+    hold_timers(zone, script(zone, "OpeningDoors").id)
+    move(zone, player, position(@drusera_place))
+    drusera = find_actor(zone, @drusera, @drusera_place)
+    Instance.entity_interact(zone, player, drusera)
+    assert eventually(fn -> status(zone, player, 1757) == :active end, 3_000)
+    trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
+    assert status(zone, player, 1757) == :active
+    trigger(zone, "OpeningDoors", :on_timer, [{:tracker, player}, nil])
+    epilogue(zone, player, {:reveal, 442_873}, {drusera, 442_873})
+    assert_says(zone, player, 442_873)
+    trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
+    assert status(zone, player, 1759) == :active
+    epilogue(zone, player, :farewell, drusera)
+    assert_says(zone, player, 442_874)
+    assert held(zone, player) == nil
+    assert script_errors(zone) == []
+  end
+
+  # Said within the scene's own time.
+  defp assert_later(zone, player, id),
+    do: assert(eventually(fn -> says?(zone, player, id) end, 14_000), "#{id} is not said")
+
   # In the chamber by its pad, and Drusera has been talked to.
   defp in_talk(zone, player, conn) do
     to_step(zone, player, 1755)
@@ -424,6 +844,7 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     trigger(zone, "OpeningDoors", :on_timer, [{:chamber_guide, player}, nil])
     move(zone, player, position(@drusera_place))
     Instance.entity_interact(zone, player, find_actor(zone, @drusera, @drusera_place))
+    name_step(zone, player, 1757)
     assert_objective(1757, 1)
     player
   end
@@ -479,16 +900,26 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
   end
 
   defp done_until(event, player, objective, now) do
-    if event.objectives[objective].status == :active do
-      event
-    else
-      event =
-        for {id, %{status: :active} = o} <- event.objectives, reduce: event do
-          event ->
-            event |> PublicEvent.advance(id, PublicEvent.required(o), now, player) |> elem(0)
-        end
+    active = for {id, %{status: :active} = o} <- event.objectives, do: {id, o}
 
-      event |> PublicEvent.tick(now) |> elem(0) |> done_until(player, objective, now)
+    cond do
+      event.objectives[objective].status == :active ->
+        event
+
+      # (the script opens the two transfers, the sequence does not)
+      active == [] ->
+        [1777, 1778]
+        |> Enum.reduce(event, &(&2 |> PublicEvent.activate(&1, now) |> elem(0)))
+        |> done_until(player, objective, now)
+
+      true ->
+        active
+        |> Enum.reduce(event, fn {id, o}, event ->
+          event |> PublicEvent.advance(id, PublicEvent.required(o), now, player) |> elem(0)
+        end)
+        |> PublicEvent.tick(now)
+        |> elem(0)
+        |> done_until(player, objective, now)
     end
   end
 
@@ -496,7 +927,7 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     seed(@player)
     player = enter_lab(zone, @player, connection())
     move(zone, player, position(@meeting))
-    guide = find_actor(zone, @drusera, @meeting, player)
+    guide = find_actor(zone, @apparition, @meeting, player)
     assert {:ok, _} = Instance.leave(zone, player)
     grace = BezgelorWorld.Instances.Rules.relog_grace_ms()
     assert_action(zone, {:timer, {:forget, ^player}, ^grace})
@@ -665,6 +1096,11 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     Instance.activate_unit(zone, player, cube, :plain)
     move(zone, player, position(@drusera_place))
     Instance.entity_interact(zone, player, drusera)
+
+    # The talk leaves the tracker at once, the datacube is named with the line that offers it.
+    assert_action(zone, {:timer, {:tracker, ^player}, 12_000})
+    refute_objective(1757, 1)
+    name_step(zone, player, 1757)
     assert_objective(1757, 1)
     assert_voice(zone, player, drusera, 505_692)
     # Her three lines are her own words, not the Datachron's.
@@ -960,6 +1396,7 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
 
   defp talk(zone, player, marker) do
     move(zone, player, position(marker))
+    if marker == @meeting, do: introduce(zone, player)
     Instance.entity_interact(zone, player, find_actor(zone, @drusera, marker, player))
   end
 
@@ -967,7 +1404,25 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     unit = find_actor(zone, id, marker)
     move(zone, player, Instance.get_creature(zone, unit).entity.position)
     cast(zone, player, id, unit, next)
+    if next in @named_later, do: name_step(zone, player, next)
     assert_objective(next, 1)
+  end
+
+  # The scene of the first meeting, at once.
+  defp introduce(zone, player) do
+    if private(zone, @drusera, position(@meeting), 1.0, player) == [] do
+      find_actor(zone, @apparition, @meeting, player)
+
+      for {_, step} <- scene_steps(player, :intro),
+          do: trigger(zone, "OpeningDoors", :on_timer, [{:scene, player}, [{0, step}]])
+    end
+  end
+
+  # The tracker's wait after a console, or the talk in the chamber, at once.
+  # (the script's own timer may have been first)
+  defp name_step(zone, player, next) do
+    assert eventually(fn -> status(zone, player, next) == :active end, 6_000)
+    trigger(zone, "OpeningDoors", :on_timer, [{:tracker, player}, nil])
   end
 
   defp cast(zone, player, id, unit, client_id) do
@@ -1229,12 +1684,15 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     assert_action(zone, {:spawn, 48_318, {-3.8, _, -95.5}, [{:tag, {:guide, ^player}} | _]})
     assert private(zone, @drusera, position(@mainframe), 6.0, player) == []
 
-    # Who goes on before she has gone does not keep her: Earth and Fire's scene begins by taking her away.
-    trigger(zone, "OpeningDoors", :on_timer, [{:scene, player}, [{500, {:place, :mainframe}}]])
-    assert [_] = private(zone, @drusera, position(@mainframe), 6.0, player)
-    assert [{_, :dismiss} | _] = scene_steps(player, :earth_fire)
-    trigger(zone, "OpeningDoors", :on_timer, [{:scene, player}, scene_steps(player, :earth_fire)])
-    assert private(zone, @drusera, position(@mainframe), 6.0, player) == []
+    # Who goes on before she has gone does not keep her: either transfer's scene begins by taking her away.
+    for scene <- [:earth_fire, :water_air] do
+      trigger(zone, "OpeningDoors", :on_timer, [{:scene, player}, [{500, {:place, :mainframe}}]])
+      assert [_] = private(zone, @drusera, position(@mainframe), 6.0, player)
+      assert [{_, :dismiss} | _] = steps = scene_steps(player, scene)
+      trigger(zone, "OpeningDoors", :on_timer, [{:scene, player}, Enum.take(steps, 1)])
+      assert private(zone, @drusera, position(@mainframe), 6.0, player) == []
+    end
+
     assert_pending(@player, quest)
   end
 
@@ -1346,13 +1804,66 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     end
   end
 
+  # The Dominion player takes the transfers as the recordings do, the Exile the other way round.
   defp clear_elemental_rooms(zone, player, quest) do
+    assert status(zone, player, 1777) == :active
+    assert status(zone, player, 1778) == :active
+
+    if quest == @quest do
+      clear_earth_fire(zone, player, quest, 1778)
+      clear_water_air(zone, player, 1750)
+    else
+      clear_water_air(zone, player, 1777)
+      clear_earth_fire(zone, player, quest, 1750)
+    end
+
+    clear_bosses(zone, player, quest)
+  end
+
+  # `next`: the other transfer, which was off the tracker meanwhile, or the life control after both.
+  defp clear_earth_fire(zone, player, quest, next) do
+    assert_room_call(zone, player, @earth_fire, 6614)
+    if next == 1778, do: refute(action?(zone, {:talking_head, player, 6613}))
     activate(zone, player, 48_306, @earth_fire, 1748)
+    assert_action(zone, {:timer, {:tracker, ^player}, 3_500})
     assert_spent_monitor(zone, player, 48_306, @earth_fire)
-    assert script_state(zone, "OpeningDoors")[player].objectives[1802].status == :active
+    assert status(zone, player, 1802) == :active
+    if next == 1778, do: assert(status(zone, player, 1778) == :inactive)
     collect_cores(zone, player, quest)
-    assert_objective(1778, 1)
+    assert_objective(next, 1)
+    assert_transferred(zone, player, next)
     assert_spent_monitor(zone, player, 48_306, @earth_fire, 5)
+  end
+
+  defp assert_transferred(zone, player, 1750) do
+    assert_action(
+      zone,
+      {:talking_head, ^player, [{:text, 442_816, _}, {:text, 442_817, _}, {:text, 442_818, _}]}
+    )
+  end
+
+  defp assert_transferred(zone, player, _other) do
+    assert_action(zone, {:talking_head, ^player, [{:text, 442_789, _}]})
+
+    refute action?(
+             zone,
+             {:talking_head, player, for(id <- 442_816..442_818, do: {:text, id, @drusera})}
+           )
+  end
+
+  defp status(zone, player, objective),
+    do: script_state(zone, "OpeningDoors")[player].objectives[objective].status
+
+  # Drusera's call as the player comes into a transfer's room.
+  defp assert_room_call(zone, player, console, call) do
+    move(zone, player, offset(position(console), 4.0))
+    trigger(zone, "OpeningDoors", :on_timer, [:check, nil])
+    assert_action(zone, {:talking_head, ^player, ^call})
+  end
+
+  defp clear_water_air(zone, player, next) do
+    assert_room_call(zone, player, @water_air, 6613)
+    if next == 1777, do: refute(action?(zone, {:talking_head, player, 6614}))
 
     # Fire the long survival timer through the zone after the actual terminal cast.
     %{id: script_id} = script(zone, "OpeningDoors")
@@ -1360,7 +1871,10 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     terminal = find_actor(zone, 48_307, @water_air)
     move(zone, player, offset(Instance.get_creature(zone, terminal).entity.position, -6.0))
     cast(zone, player, 48_307, terminal, 1749)
+    assert_action(zone, {:timer, {:tracker, ^player}, 2_000})
+    name_step(zone, player, 1749)
     assert_objective(1749, 1)
+    if next == 1777, do: assert(status(zone, player, 1777) == :inactive)
 
     # Neither activation nor a replay should ask the client to draw 39018's huge region.
     assert_action(
@@ -1444,10 +1958,14 @@ defmodule BezgelorWorld.Quest.OpeningDoorsTest do
     assert_says(zone, player, 444_181)
 
     release_timers(zone, script_id)
-    assert_objective(1750, 1)
+    assert_objective(next, 1)
+    assert_transferred(zone, player, next)
     assert_spent_monitor(zone, player, 48_307, @water_air, 5)
     assert_pressure_removed(zone, player)
+    release_timers(zone, script_id)
+  end
 
+  defp clear_bosses(zone, player, quest) do
     activate(zone, player, 48_979, @life, 1751)
     life = boss_on_pad(zone, 48_217, @life_boss)
     move(zone, player, position(@mainframe))

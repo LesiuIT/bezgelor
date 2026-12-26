@@ -13741,6 +13741,8 @@ from a trigger beside the pad); `docs/research/2026-10-14-exo-lab-teleporters.md
   A datacube the character has read before (the client offers no click on it) counts once its step is active and
   the player is in its room: within 115 m across and 15 m in height. Our choice; the last elemental boss before the
   second cube falls 49 m from its marker, that fight counts up to 68 m from it, and the pad it lights is 111 m away. Status: designed (#3608).
+  The chamber's counts only from Drusera's line that offers it, and the first one, which counts as the Command Construct
+  falls, leaves her words to the Avatar whole: 532278 comes after them.
   At the [Core Control entrance](https://youtu.be/MSWLPg2AsX8?t=482) Drusera rises into view. The script
   requests her default birth sequence within an estimated 15 m of 38772, before the 6 m conversation trigger.
   The three recorded Drusera interactions use voiced lines 505657, 505467 and 505692. The avatar taunts
@@ -13760,12 +13762,19 @@ from a trigger beside the pad); `docs/research/2026-10-14-exo-lab-teleporters.md
   [2014](https://www.youtube.com/watch?v=E7QR8vuJqHA&t=324s) one. Their times (`Scenes`) are the recording's to about a
   second. After the talk Drusera dissolves at the entrance and takes shape at the console 14.5 s later, or as the player
   uses it. The Avatar speaks first: the beams start 12 s and the first construct comes 20 s after the core
-  console, the Command Construct 19 s after the Personnel Index Panel; the tracker names both steps at once. She
+  console, the Command Construct 19 s after the Personnel Index Panel. She
   meets the player left of the mainframe ((-3.8, -95.5), measured on a frame). With the Avatar the three consoles turn
   red (StandState 4), the Personnel Index Panel green (5) once it has the player's name. The mainframe is a private red
   monitor from its use to the end of Pure Logic, like the elemental panels: the client runs its change to red over and
   over until then. The panels' own screens turn green as their transfer ends (the 2014 recording, 12:10 and 13:46).
-  In the recording she is called "Mysterious Apparition" until she gives her name; here only the chat of her first line is.
+  At the entrance she is the Mysterious Apparition (50421), whom nobody can talk to, and Drusera (48318) on the same spot
+  5.5 s after she gives her name. No message to the client renames a unit, so the one takes the other's place. The
+  model rises from the floor whenever a client is sent it, so Drusera does that 20 m below and is put on the spot. The
+  apparition is a unit in use for the client: the step's target group (6787) has her too, and it would offer the talk.
+  The tracker names the next step some time after a console: core 15 s, security 4 s, personnel 14 s, Earth and Fire
+  3.5 s, Water and Air 2 s, life 5 s, logic 4.5 s (read at half a second on the 2016 recording); the datacube of the
+  chamber 12 s after the talk, which leaves the tracker at once. The step counts from the use on, and a reload is sent
+  the true one.
   The elemental consoles speak as they are used: Earth and Fire says 442794, and the calls 6601 and 6602 follow after 2 s;
   Water and Air says 442795, then 442796 after 3 s, and the calls 6604 and 6605 follow 6 s after the use. These delays
   are chosen.
@@ -13773,7 +13782,10 @@ from a trigger beside the pad); `docs/research/2026-10-14-exo-lab-teleporters.md
   passes the central obstruction. There is no confirmed state change for a gate on that route.
   The mainframe opens doors 48974 and 48973. The doors reset once the lab is empty and no player can
   resume a run. The [elemental rooms](https://youtu.be/MSWLPg2AsX8?t=844)
-  follow the recording's order. In Earth and Fire (1777, 1748, 1802) the four decanters are placed on the
+  are open in either order: after the mainframe the tracker lists both transfers (the
+  [2016](https://www.youtube.com/watch?v=LovOx8tUx18&t=297s) recording, 4:57), and the one the player starts takes the
+  other off until it is over (5:16 to 7:18). Both recordings begin with Earth and Fire. That Drusera says 442789 after
+  whichever is first and 442816 to 442818 after the second is inferred from her words. In Earth and Fire (1777, 1748, 1802) the four decanters are placed on the
   matching pods. Their element assignments are inferred. An 8 m limit at activation allows the
   nominal 5 m cast range plus 3 m for model offsets and movement. The [Earth decanters](https://youtu.be/MSWLPg2AsX8?t=875)
   release two Geodes, then a Geode and an Earth Entity. Both [Fire fights](https://youtu.be/MSWLPg2AsX8?t=925)
@@ -13829,8 +13841,8 @@ from a trigger beside the pad); `docs/research/2026-10-14-exo-lab-teleporters.md
   The closing fade removes 53808.
   Her three lines after the talk (442871 to 442873, 6 s apart) and the call back to the lab 3 s after the datacube
   (442874) are [NPC Say] with a bubble in both recordings ([2014](https://www.youtube.com/watch?v=E7QR8vuJqHA&t=1034s),
-  [2016](https://www.youtube.com/watch?v=LovOx8tUx18&t=772s)). The datacube comes with the third line; the tracker
-  names its step from the talk on, 12 s earlier than in the 2016 one. The five lines in the burning lab (443047, 443049
+  [2016](https://www.youtube.com/watch?v=LovOx8tUx18&t=772s)). The datacube comes with the third line, as the
+  tracker names its step. The five lines in the burning lab (443047, 443049
   and 443055 to 443057 at 0, 5, 8, 13 and 15 s) are [NPC Say] in the 2014 one; the chat of the 2016 one shows only
   443049 of them. She dissolves 1.5 s after the call and waits at the
   chamber's pad: 20 s later is our choice between the recordings (not there after 17 s, there after 68 s), and her place
