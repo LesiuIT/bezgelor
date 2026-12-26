@@ -359,6 +359,11 @@ CORRECTED_PLACES = {
     (1061, 65070, 9618): ((3989.0, -933.96, -4369.0), LEAD_SEEN, -0.1505, 'reference', {'area': 4158}),
     (1061, 65072, 9618): ((3982.0, -935.12, -4384.0), LEAD_SEEN, -0.4707, 'reference', {'area': 4158}),
     (1061, 65074, 9618): ((3969.0, -935.12, -4378.0), LEAD_SEEN, -0.6868, 'reference', {'area': 4158}),
+    # "Too Late for Mutt" (8844) and objective 5 of the survey "The Starblight Spreads" (3119, episode 302): the marker stands
+    # aboard the Widowmaker, but its row names The Defile, 2228 (episode 462), so the survey ended without this scan.
+    (1061, 47597, 8844): ((1748.098, -1426.022, -4510.812),
+                          "on its marker in the Widowmaker's Sick Bay, as the step's text says, so in that zone (2515), "
+                          "not in The Defile, which the marker's row names (2228)", {'area': 2515}),
     (1061, 63620, 9618): ((4125.0, -935.94, -4391.0), LEAD_SEEN, -0.4441, 'reference'),
     (1061, 64909, 9618): ((4138.0, -935.01, -4385.0), LEAD_SEEN, -0.2077, 'reference'),
     # (Ambar was seen at (4141, -4406), on a door of the client's map: she stands 1 m beside it.)

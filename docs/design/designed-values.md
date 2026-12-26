@@ -12364,9 +12364,10 @@ messages; everything below is ours.
   Which creature belongs to which objective is in no table: `specimen_survey_objectives.json` lists it per mission,
   read from the objectives' texts and the Creature2 rows (derived; 3247 reference; "The Elements of Creation", 3168,
   guess). Designed: in some missions only some of the objectives or bits have a unit in the mission's own episode
-  (survey 3119, checklist 3122; until "Scan targets the capture lacks" below, nine more, and the survey 3168 until the
-  Nursery's Air creatures stood); such a mission is
-  complete once every bit that a unit there holds is set. Where: `path/scientist.ex`, `path/missions.ex`,
+  (checklist 3122; until "Scan targets the capture lacks" below, nine more, and the survey 3168 until the Nursery's Air
+  creatures stood); such a mission is complete once every bit that a unit there holds is set. The five targets of "The
+  Starblight Spreads" (3118, 3119) stand aboard the crashed ships ("Aboard the crashed ships" below). Where:
+  `path/scientist.ex`, `path/missions.ex`,
   `zone/path_hooks.ex`, `quest/checklist_index.ex`. Status: derived from the client; designed (missions with too few
   units in their episode); guess (the creatures of "The Elements of Creation").
 - **Scan targets the capture lacks** (2026-12-25, GitHub #3400, player report 3774): the client shows some of these
@@ -25521,6 +25522,10 @@ Eldan Teleporters (`docs/research/2026-10-14-exo-lab-teleporters.md`). Where:
   - **Quest targets.** The map markers of these quests show the ship's door, or a place aboard the other ship, and the
     general rules stood the units there. They stand aboard their own ship now (`PLACED_ELSEWHERE` of
     `tools/designed_spawns/generate.py`).
+  - **Zone.** Each unit is in a zone of its own ship; the units of the rooms at the Sick Bay are in 2329 aboard the Fist
+    of Azrion and in 2515 aboard the Widowmaker. Project: Mutt (47597) stands on its marker in the Widowmaker's Sick Bay,
+    as the step's text says, but the marker's row names The Defile (2228). It is in 2515 (`CORRECTED_PLACES`), so that the
+    survey "The Starblight Spreads" (3119) counts it. Status: derived.
   - **Units that are props of the map.** The power circuits of "Danger! High Voltage" (8096, 7682) and the pipes between
     them, the fifteen cryo pods of "Freedom" (8097, 7683), Doctor Rose's pod, the medical refrigerators, the training
     consoles and Terminal 2112 are bound to the client's own props (`active_prop_id`), as the captured units of the
