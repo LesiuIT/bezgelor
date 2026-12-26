@@ -5,6 +5,9 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
   """
   use BezgelorWorld.ScriptCase, async: false
 
+  # (the load of world 22 and a scene of 22 s: on a busy machine that takes a while)
+  @moduletag timeout: 300_000
+
   alias BezgelorProtocol.PacketReader
   alias BezgelorWorld.DesignedSpawns
   alias BezgelorWorld.Quest.MemoryStore
@@ -80,6 +83,8 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
       for creature <- unquote(specialists), do: assert(near(zone, creature, 80.0) == [])
       refute_packet(:server_experience_gained)
 
+      assert_action(zone, {:timer, :return, 60_000}, 2_000)
+
       # He is back, to be fought, and only once.
       trigger(zone, "SideEffects", :on_timer, [:return, nil])
       assert eventually(fn -> match?([_], antons(zone)) end, 3_000)
@@ -113,6 +118,14 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
              fn -> Enum.all?(@exiles ++ @dominion, &match?([_], near(zone, &1, 40.0))) end,
              @long
            )
+
+    # Neither side sees or hears the other's.
+    unit = fn creature -> hd(near(zone, creature, 40.0)).entity.guid end
+    [exiles, dominion] = for ids <- [@exiles, @dominion], do: Enum.map(ids, unit)
+    for u <- exiles, do: refute(MapSet.member?(Instance.hidden_units(zone, guid), u))
+    for u <- dominion, do: assert(MapSet.member?(Instance.hidden_units(zone, guid), u))
+    for u <- dominion, do: refute(MapSet.member?(Instance.hidden_units(zone, second), u))
+    for u <- exiles, do: assert(MapSet.member?(Instance.hidden_units(zone, second), u))
 
     assert eventually(
              fn ->

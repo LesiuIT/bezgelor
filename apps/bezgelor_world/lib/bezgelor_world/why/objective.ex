@@ -426,7 +426,7 @@ defmodule BezgelorWorld.Why.Objective do
 
   defp counts_text(%{id: id}, _ids) when id in [18_007, 14_316] do
     {"After Researcher Anton gives up, two Containment Specialists come for him. It counts when they teleport away with him. " <>
-       "If you left the zone before that, fight him again.", false}
+       "If you were not in the zone then, fight him again.", false}
   end
 
   defp counts_text(o, ids) do

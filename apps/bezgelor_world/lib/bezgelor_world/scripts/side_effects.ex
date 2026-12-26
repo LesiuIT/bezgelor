@@ -16,12 +16,13 @@ defmodule BezgelorWorld.Scripts.SideEffects do
       no table names and which faces him. The man speaks as they stand before him; 1.9 s later the woman's gun strikes
       Anton, and the lightning stays on him; 5.9 s after his first words the man says they will take over; 10.8 s after them
       the three are teleported out, which does "Hand over Researcher Anton".
-    * **Whose they are**: each faction's client shows its own two (Creature2 `prerequisiteIdVisibility`, Prerequisites 18
-      and 19), so those of the factions that beat him come.
+    * **Whose they are**: each faction has its own two (Creature2 `prerequisiteIdVisibility`, Prerequisites 18
+      and 19), so those of the factions
+      that beat him come, hidden from the players of the other one.
     * **A page** shows its text in the small window and in the chat ([Datachron]), by how many the player has read.
 
   Designed (docs/design/designed-values.md, "Researcher Anton gives up"): when he is back (`return_ms/0`), and that a player
-  who left before the hand-over fights him again for it.
+  who is not in the zone at the hand-over fights him again for it.
 
   What he cries as a fight starts, or over a player he killed, is his Creature2ActionText (970), which the client says by
   itself.
@@ -156,7 +157,7 @@ defmodule BezgelorWorld.Scripts.SideEffects do
               do: {:timer, step, speak + ms, sides}
 
         [say(:anton, @no_cure)] ++
-          Enum.flat_map(sides, &come(&1, at)) ++ steps ++ [{:timer, :gone, speak + @gone_ms}]
+          Enum.flat_map(sides, &come(&1, at, ctx)) ++ steps ++ [{:timer, :gone, speak + @gone_ms}]
 
       nil ->
         gone()
@@ -194,28 +195,34 @@ defmodule BezgelorWorld.Scripts.SideEffects do
     for(
       guid <- players,
       guid != nil,
-      %{faction: faction} <- [Context.player(ctx, guid)],
-      do: if(faction == @dominion, do: :dominion, else: :exile)
+      %{} = player <- [Context.player(ctx, guid)],
+      do: side(player)
     )
     |> Enum.uniq()
   end
 
+  defp side(%{faction: @dominion}), do: :dominion
+  defp side(_player), do: :exile
+
   # The two set out side by side and stop one behind the other on the way to him.
-  defp come(side, {x, y, z} = at) do
+  defp come(side, {x, y, z} = at, ctx) do
     {fx, fy, fz} = @from
     away = max(Context.distance({fx, y, fz}, at), 0.1)
     {dx, dz} = {(fx - x) / away, (fz - z) / away}
     yaw = :math.atan2(dx, dz)
     half = @apart / 2
+    others = for p <- Context.players(ctx), side(p) != side, do: p.guid
 
     for {who, turn, stops} <- [{:man, 1, @man_stops}, {:woman, -1, @woman_stops}],
         tag = {who, side},
-        action <- [
-          {:spawn, @specialists[side][who], {fx + turn * half * dz, fy, fz - turn * half * dx},
-           %{tag: tag, yaw: yaw}},
-          {:set_flags, {:spawned, tag}, %{passive: true, invulnerable: true, untargetable: true}},
-          {:move_to, {:spawned, tag}, {x + dx * stops, y, z + dz * stops}, @run_speed}
-        ],
+        action <-
+          [
+            {:spawn, @specialists[side][who], {fx + turn * half * dz, fy, fz - turn * half * dx},
+             %{tag: tag, yaw: yaw}},
+            {:set_flags, {:spawned, tag},
+             %{passive: true, invulnerable: true, untargetable: true}},
+            {:move_to, {:spawned, tag}, {x + dx * stops, y, z + dz * stops}, @run_speed}
+          ] ++ for(player <- others, do: {:hide_from, player, {:spawned, tag}}),
         do: action
   end
 

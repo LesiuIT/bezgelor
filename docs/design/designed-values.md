@@ -10430,11 +10430,13 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   (563008), and 10.8 s after them the three are teleported out, which does "Hand over" (18007 / 14316). A Field Journal Page
   shows 562825, 562835, 562837 or 562842, by how many the player has read. The Exile's pages (48498) lie where the
   Dominion's (48500) were captured.
-  Derived: the specialists set out from WorldLocation2 44986, which no table names and which faces him, 33 m away, with his
+  Derived: the specialists set out from WorldLocation2 44986, which no table names and which faces him, 35 m away, with his
   second line and at 7 m/s: so they arrive when they do in both recordings, where he had been drawn to places 24 and 28 m from it.
   The lightning is that of the two quests' own guns (Spell4 69371 and 69511, group 15512), the strike and the trace on the target.
   Designed: he is back 60 s after he was taken away (in the recordings he is not back after 8 s, the longest look at the
-  camp); who gets the credit (as for a kill, group members included); a player who left before the hand-over fights him again.
+  camp); who gets the credit (as for a kill, group members included); a player who is not in the
+  zone at the hand-over fights him again. From the recordings, read by eye: the man stops 2 m from him, the woman 5 m; they
+  set out 2 m apart; a page's window stays 5 s. The other faction's players do not see the specialists.
   Before, a second Anton (58789, who belongs to "Reckless Research") stood 3 m beside him, and using that one did the step.
   Where: `scripts/side_effects.ex`, `tools/designed_spawns/generate.py`. Test: `test/quest/side_effects_test.exs`,
   `test/quest/side_effects_scene_test.exs`. Status: reference, derived and designed for the values named.
