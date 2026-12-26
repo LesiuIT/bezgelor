@@ -7977,11 +7977,14 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   quest is the quest's form from step `i` on; the player casts it on itself
   when step `i - 1` is complete while the quest is Accepted, again on entering
   a zone, and it is taken off when the quest is no longer Accepted (the last
-  dig makes it Achieved, or the quest is dropped). Over the client data the
-  rule finds this quest only. Designed: when the form goes (retail's "Leave
-  Vind", 38035, is only a RavelSignal to its script). Not modelled: Leave Vind,
-  and the Scent Trail units Sense summons (33496, 33498, 33499, one per open
-  dig) stay where they are put rather than lead to the Dig Spot.
+  dig makes it Achieved, or the quest is dropped). It is for the zone step `i - 1`
+  is done in and the zones inside that one (GitHub #2685: Sylvan Glade, 300, which holds
+  all three digs): it goes when the player leaves, comes back with them, and is put on
+  without the spell's own 2 s cast, which movement interrupts. A player who takes it off there
+  has it again at the next change of a quest or of the area. Over the client data the
+  rule finds this quest only. Designed: when and where the form goes (retail's "Leave
+  Vind", 38035, is only a RavelSignal to its script). Not modelled: Leave Vind.
+  (The Scent Trail units Sense summons run to the Dig Spots, see their own entry.)
   Status: designed, client check pending.
 - **A bar button the client numbers with the vehicle slot (Sylvan Test of Spirit's vind bar).** The vind
   form's bar (ActionBarShortcutSet 333, shown in the floating slot 7 like Show and Tell's) was shown, but the
