@@ -12,6 +12,8 @@ defmodule BezgelorWorld.Zone.CrashedShipsTest do
   @under_ground -1300.0
   # The Fist of Azrion is west of this x, the Widowmaker 500 m east of it.
   @between 1680.0
+  # Both lie north of this z. The caves of the path mission 3227 are as deep, 250 m south of the ships.
+  @south_end -4650.0
 
   # {quest, creatures that count for its step, how many it needs, ship}
   @targets [
@@ -154,9 +156,9 @@ defmodule BezgelorWorld.Zone.CrashedShipsTest do
   defp spawns(creatures),
     do: Enum.filter(DesignedSpawns.for_world(@world), &(&1.creature_id in creatures))
 
-  defp aboard(%{position: [x, y, _]}) do
+  defp aboard(%{position: [x, y, z]}) do
     cond do
-      y > @under_ground or x > 2_100.0 or x < 1_150.0 -> nil
+      y > @under_ground or z < @south_end or x > 2_100.0 or x < 1_150.0 -> nil
       x < @between -> :azrion
       true -> :widowmaker
     end
