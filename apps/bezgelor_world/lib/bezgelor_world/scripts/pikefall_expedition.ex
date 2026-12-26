@@ -21,7 +21,7 @@ defmodule BezgelorWorld.Scripts.PikefallExpedition do
     4. Pike thanks the players, the camp is gone, and he and the Miners come back up the road behind four carts of
        loftite (23130). He offers the work again.
 
-  A run nobody is left in ends with the zone's reset: everybody is back by the road at once.
+  A run nobody has been in for three minutes is reset: Pike and the Miners are back by the road at once.
   """
   use BezgelorWorld.Script, map: 51
 
@@ -97,9 +97,9 @@ defmodule BezgelorWorld.Scripts.PikefallExpedition do
   @again_ms 60_000
   @drill_back_ms 20_000
   @deployed_ms 15_000
-  @arrive_check_ms 500
-  # Their last step is told to the clients before they turn to the road.
-  @face_ms 700
+  # How often it is looked whether somebody is back by the road, and how near his place that is (metres).
+  @home_check_ms 700
+  @there 0.5
 
   # Depots: the marker of the step (WorldLocation2 16836, where Jabbithole saw one), and round the camp as on film.
   @depots [{2840.2, -967.9, -3764.5}, {2862.5, -967.5, -3750.5}, {2822.0, -965.0, -3744.0}]
@@ -272,27 +272,17 @@ defmodule BezgelorWorld.Scripts.PikefallExpedition do
 
   def on_timer({:used, unit}, _data, _ctx), do: [{:despawn, unit}]
 
-  # On the way back up the road: once Pike is there the carts go, and he offers the work again.
-  def on_timer(:arrived?, _data, ctx) do
-    people = people(ctx)
-
-    with [{pike, road, _, _} | _] <- people,
-         %{position: at} <- Context.creature(ctx, pike),
-         true <- Context.distance(at, road) > 2.0 do
-      [{:timer, :arrived?, @arrive_check_ms}]
+  # Back up the road each walks to his own place and turns to the road there. Once Pike stands, the carts go and he offers
+  # the work again, wherever the Miners are by then.
+  def on_timer({:home, person}, {who, road} = data, ctx) do
+    with %{position: at} <- Context.creature(ctx, who),
+         true <- Context.distance(at, road) > @there do
+      [{:timer, {:home, person}, @home_check_ms, data}]
     else
-      _ -> {carts_gone() ++ waiting(people), idle()}
+      _ ->
+        look = {:face, who, put_elem(@road_side, 1, elem(road, 1))}
+        if person == 0, do: {carts_gone() ++ [busy(who, false), look], idle()}, else: [look]
     end
-  end
-
-  def on_timer(:face_road, _data, ctx) do
-    if phase(ctx) == :idle,
-      do:
-        for(
-          {who, road, _, _} <- people(ctx),
-          do: {:face, who, put_elem(@road_side, 1, elem(road, 1))}
-        ),
-      else: :ok
   end
 
   def on_timer(_name, _data, _ctx), do: :ok
@@ -361,16 +351,26 @@ defmodule BezgelorWorld.Scripts.PikefallExpedition do
             {:patrol, who, Enum.reverse(way(way)) ++ [road],
              %{speed: @walk_speed, mode: :one_shot, ground: true}}
 
+    # On the way back Pike has no mark over his head and is not to be spoken to: on film it is there again once he stands.
+    busy = for {who, _, _, _} <- Enum.take(people, 1), do: busy(who, true)
+
     {[call(ctx, @thanks_call), {:cancel_timers}] ++
-       busy(people, true) ++
-       clear() ++ loftite() ++ back ++ [{:timer, :arrived?, @arrive_check_ms}],
-     %{phase: :returning}}
+       busy ++ clear() ++ loftite() ++ back ++ home(people), %{phase: :returning}}
   end
 
+  # Put there at once, on a way of one point: the old one to the camp is forgotten, or they would walk on along it.
   def on_public_event_finish(@event, _result, ctx) do
     people = people(ctx)
-    puts = for {who, road, _, _} <- people, do: {:put, who, road}
-    {[{:cancel_timers}] ++ carts_gone() ++ clear() ++ puts ++ waiting(people), idle()}
+
+    put =
+      for {who, road, _, _} <- people,
+          action <- [
+            {:put, who, road},
+            {:patrol, who, [road], %{speed: @walk_speed, mode: :one_shot}}
+          ],
+          do: action
+
+    {[{:cancel_timers}] ++ carts_gone() ++ clear() ++ put ++ home(people), idle()}
   end
 
   def on_public_event_finish(_event, _result, _ctx), do: :ok
@@ -416,9 +416,13 @@ defmodule BezgelorWorld.Scripts.PikefallExpedition do
   defp clear do
     carts = for loop <- @cart_loops, do: {:despawn, {:spawned, {:cart, loop}}}
 
-    [{:unplug, @socket}, {:remove_aura, :players, @pick_up}] ++
+    [
+      {:unplug, @socket},
+      {:remove_aura, :players, @pick_up},
+      {:despawn, {:creature_id, @deployed}}
+    ] ++
       for(
-        tag <- [:supplies, :depot, :cart_drill, :drill, :deposit, :engineer, :deployed, :canimid],
+        tag <- [:supplies, :depot, :cart_drill, :drill, :deposit, :engineer, :canimid],
         do: {:despawn, {:spawned, tag}}
       ) ++
       carts
@@ -456,7 +460,8 @@ defmodule BezgelorWorld.Scripts.PikefallExpedition do
 
   defp nearest_deposit(ctx, {x, _, z}) do
     for(
-      %{guid: guid, position: {dx, _, dz}} <- Context.creatures(ctx, @deposit),
+      guid <- Context.spawned(ctx, :deposit),
+      %{position: {dx, _, dz}} <- [Context.creature(ctx, guid)],
       distance = :math.sqrt((dx - x) ** 2 + (dz - z) ** 2),
       distance <= @reach,
       do: {distance, {spot(@deposit_spots, {dx, dz}), guid}}
@@ -487,20 +492,14 @@ defmodule BezgelorWorld.Scripts.PikefallExpedition do
   defp still(people),
     do: for({who, _, _, _} <- people, do: {:set_flags, who, %{passive: true, invulnerable: true}})
 
-  # A way of one point, where they stand: the old one to the camp is forgotten, or they would walk on along it.
-  defp waiting(people),
+  defp home(people),
     do:
       for(
-        {who, road, _, _} <- people,
-        do: {:patrol, who, [road], %{speed: @walk_speed, mode: :one_shot}}
-      ) ++
-        busy(people, false) ++ [{:timer, :face_road, @face_ms}]
+        {{who, road, _, _}, person} <- Enum.with_index(people),
+        do: {:timer, {:home, person}, @home_check_ms, {who, road}}
+      )
 
-  # On the way back Pike has no mark over his head and is not to be spoken to: on film it is there again once he stands.
-  defp busy([{pike, _, _, _} | _], busy?),
-    do: [{:packet, :players, %ServerUnitInUse{unit_id: pike, in_use: busy?}}]
-
-  defp busy([], _busy?), do: []
+  defp busy(pike, busy?), do: {:packet, :players, %ServerUnitInUse{unit_id: pike, in_use: busy?}}
 
   defp way(spline_id) do
     {:ok, %{nodes: nodes}} = BezgelorData.Store.get_spline(spline_id)

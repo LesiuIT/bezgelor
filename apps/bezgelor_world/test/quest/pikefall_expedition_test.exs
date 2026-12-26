@@ -5,6 +5,9 @@ defmodule BezgelorWorld.Quest.PikefallExpeditionTest do
   """
   use BezgelorWorld.ScriptCase, async: false
 
+  # World 51 loads, and the camp takes its 20 s.
+  @moduletag timeout: 300_000
+
   alias BezgelorWorld.PublicEvent
   alias BezgelorWorld.PublicEvent.{Definitions, Rewards}
   alias BezgelorWorld.Scripts.PikefallExpedition
@@ -29,6 +32,8 @@ defmodule BezgelorWorld.Quest.PikefallExpeditionTest do
   @canimid 21_809
   @stalagmight 18_628
   @cart 23_130
+  @deployed 21_843
+  @engineer 22_132
 
   @road {2963.3, -970.2, -3833.8}
 
@@ -129,7 +134,12 @@ defmodule BezgelorWorld.Quest.PikefallExpeditionTest do
       [%{entity: crate} | _] = near(zone, @supplies)
       Instance.player_moved(zone, guid, crate.position, {0.0, 0.0, 0.0})
       Instance.activate_unit(zone, guid, crate.guid)
-      assert eventually(fn -> PublicEvent.held_virtual_items(event(zone), guid) == %{876 => 1} end, 6_000)
+
+      assert eventually(
+               fn -> PublicEvent.held_virtual_items(event(zone), guid) == %{876 => 1} end,
+               6_000
+             )
+
       assert_receive {:sent, :server_loot_grant, _, _}, 2_000
       assert count(zone, @supplies_step) == 0
       assert eventually(fn -> length(near(zone, @supplies)) == 19 end, 3_000)
@@ -175,16 +185,95 @@ defmodule BezgelorWorld.Quest.PikefallExpeditionTest do
       assert eventually(fn -> not running(zone) end, 5_000)
       assert plug(zone) == nil
       assert near(zone, @drill) == [] and near(zone, @platform) == []
+      # Those deployed a moment ago as well.
+      assert near(zone, @deployed) == []
       assert length(near(zone, @cart)) == 4
       # (the walk takes 45 s: Pike is set down at its end)
       assert %{phase: :returning} = script_state(zone, "PikefallExpedition")
+
+      miners =
+        for %{entity: %{guid: guid}} <-
+              creatures_of(zone, @miner, {2900.0, -967.0, -3800.0}, 300.0),
+            do: guid
+
+      assert length(miners) == 2
       arrive(zone, pike.entity.guid)
       assert eventually(fn -> near(zone, @cart) == [] end, 5_000)
       assert %{phase: :idle} = script_state(zone, "PikefallExpedition")
+      # The Miners are still on their way, and walk on.
+      before = Map.new(miners, &{&1, now_at(zone, &1)})
+      Process.sleep(1_500)
+      for miner <- miners, do: assert(now_at(zone, miner) != before[miner])
 
       # And again.
       Instance.quest_complete(zone, guid, @quest, 0, false)
       assert eventually(fn -> running(zone) end, 5_000)
+      assert script_errors(zone) == []
+    end
+
+    test "a run reset among the drills leaves nothing of itself, and a late player finds the camp",
+         %{zone: zone, guid: guid} do
+      act(zone, {:start, @event, :gm})
+
+      assert eventually(
+               fn -> objective(zone, @supplies_step) == :active end,
+               PikefallExpedition.camp_ms() + 5_000
+             )
+
+      act(zone, {:advance, @event, @supplies_step, 15})
+      assert eventually(fn -> objective(zone, @drills_step) == :active end, 5_000)
+
+      late =
+        enter(zone, connection(),
+          id: 7_734,
+          position: {2850.0, -967.0, -3790.0},
+          character: [level: 9]
+        )
+
+      Instance.zone_entered(zone, late, @demonclaw_pass)
+      assert eventually(fn -> Map.has_key?(event(zone).members, late) end, 5_000)
+
+      assert eventually(
+               fn ->
+                 [1_259] ==
+                   for(%{plug_id: id} <- state(zone).player_info[late][:live_plugs] || [], do: id)
+               end,
+               5_000
+             )
+
+      [%{entity: %{position: deposit}} | _] = near(zone, @deposit)
+      deploy(zone, guid, deposit)
+      assert near(zone, @deployed) != []
+      pick_up(zone, guid)
+
+      act(zone, {:stop, @event, :reset})
+      assert eventually(fn -> not running(zone) end, 5_000)
+      assert plug(zone) == nil
+
+      for id <- [
+            @supplies,
+            @depot,
+            @drill,
+            @deployed,
+            @deposit,
+            @platform,
+            @engineer,
+            @canimid,
+            @cart
+          ],
+          do: assert(near(zone, id) == [], "#{id} is still there")
+
+      assert eventually(fn -> not carrying?(zone, guid) end, 3_000)
+
+      assert eventually(
+               fn ->
+                 [] ==
+                   for(%{plug_id: id} <- state(zone).player_info[late][:live_plugs] || [], do: id)
+               end,
+               5_000
+             )
+
+      assert [_] = creatures_of(zone, @pike, @road, 2.0)
       assert script_errors(zone) == []
     end
 
@@ -238,8 +327,16 @@ defmodule BezgelorWorld.Quest.PikefallExpeditionTest do
     )
   end
 
-  # The player picks a drill up (its spell takes 2 s), stands at `at` and presses "Deploy Mining Drill".
-  defp deploy(zone, guid, at) do
+  # Where a unit is now (the record of a walking one holds the end of its way).
+  defp now_at(zone, guid),
+    do:
+      BezgelorWorld.Zone.CreatureCombat.current_position(
+        state(zone).zone_creatures.creatures[guid],
+        System.monotonic_time(:millisecond)
+      )
+
+  # The player picks a drill up (its spell takes 2 s).
+  defp pick_up(zone, guid) do
     %{entity: drill} =
       Enum.find(
         near(zone, @drill),
@@ -249,10 +346,18 @@ defmodule BezgelorWorld.Quest.PikefallExpeditionTest do
     Instance.player_moved(zone, guid, drill.position, {0.0, 0.0, 0.0})
     Instance.activate_unit(zone, guid, drill.guid)
     assert eventually(fn -> carrying?(zone, guid) end, 6_000)
+    # (a drill that was taken goes)
+    assert eventually(
+             fn -> drill.guid not in Enum.map(near(zone, @drill), & &1.entity.guid) end,
+             3_000
+           )
+  end
+
+  # And stands at `at` with it and presses "Deploy Mining Drill".
+  defp deploy(zone, guid, at) do
+    pick_up(zone, guid)
     Instance.player_moved(zone, guid, at, {0.0, 0.0, 0.0})
-
     trigger(zone, "PikefallExpedition", :on_signal, [:pikefall_deploy, guid])
-
     assert eventually(fn -> not carrying?(zone, guid) end, 3_000)
   end
 

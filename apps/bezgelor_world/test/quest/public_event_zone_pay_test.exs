@@ -70,8 +70,8 @@ defmodule BezgelorWorld.Quest.PublicEventZonePayTest do
     }
   end
 
-  defp zone do
-    events = Definitions.parse(%{"events" => [ultrabot_def()]}) |> Map.values()
+  defp zone(own \\ %{}) do
+    events = Definitions.parse(%{"events" => [Map.merge(ultrabot_def(), own)]}) |> Map.values()
 
     start_zone(
       public_events: events,
@@ -122,6 +122,48 @@ defmodule BezgelorWorld.Quest.PublicEventZonePayTest do
 
     assert AccountCurrencies.balance(account.id, 6) == 0
     assert AccountCurrencies.transactions(account.id) == []
+    assert script_errors(zone) == []
+  end
+
+  test "an event with a reward of its own (`end_reward`) pays that, and more for each objective it names that succeeded",
+       %{account: account, character: character} do
+    # Pikefall Expedition's gold, with the kill (371) in the place of its bonus and an objective that never succeeds.
+    own = %{
+      "end_reward" => %{
+        "medals" => %{
+          "gold" => [%{"gear" => 4}, %{"item" => 83_755}, %{"currency" => 2, "amount" => 1500}]
+        },
+        "objectives" => %{
+          "371" => [%{"item" => 83_755}, %{"currency" => 2, "amount" => 630}],
+          "9999" => [%{"currency" => 2, "amount" => 7}]
+        }
+      }
+    }
+
+    id = character.id
+    zone = zone(own)
+    [bot] = spawn_units(zone, @ultrabot, {5.0, 0.0, 5.0})
+
+    player =
+      enter(zone, connection(),
+        id: id,
+        position: {3.0, 0.0, 3.0},
+        character: [level: 20, class: @class, account_id: account.id]
+      )
+
+    await_packet(:server_public_event_start, 3_000)
+    damage(zone, bot, player, 10_000_000)
+    await_packet(:server_public_event_end)
+    await_packet(:server_experience_gained)
+
+    assert Map.get(Inventory.money(id), 2, 0) == 2130
+    items = Inventory.get_items(id, :bag)
+
+    assert items |> Enum.filter(&(&1.item_id == 83_755)) |> Enum.map(& &1.quantity) |> Enum.sum() ==
+             2
+
+    assert [%{item_id: gear}] = Enum.reject(items, &(&1.item_id == 83_755))
+    assert {:ok, %{quality_id: 4}} = BezgelorData.get_item(gear)
     assert script_errors(zone) == []
   end
 end

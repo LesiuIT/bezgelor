@@ -304,10 +304,19 @@ defmodule BezgelorWorld.Quest.QuestLogTest do
     end
 
     test "the other quests that are only a click are read the same way" do
-      # The scrap exchanges of creature 29830, and the two that are refused to the members of events 222 and 224.
-      for id <- [6565, 6569, 6570, 6967, 7044] do
+      # The two that are refused to the members of events 222 and 224.
+      for id <- [6967, 7044] do
         {:ok, info} = Info.get(id)
         assert Info.one_click?(info), "#{id}"
+      end
+
+      # The scrap exchanges of creature 29830 take an item: another turn-in is refused.
+      for id <- [6565, 6569, 6570] do
+        {:ok, info} = Info.get(id)
+        refute Info.one_click?(info), "#{id}"
+        done = QuestLog.new([%{id: id, state: 3, flags: 0, objectives: []}])
+        giver = ctx(%{visible_creatures: MapSet.new([29_830]), level: 50})
+        assert {:error, :already_completed} = QuestLog.complete(done, id, 0, false, giver)
       end
 
       # 7044 "What is going on here?", completed twice in a row.
@@ -323,7 +332,7 @@ defmodule BezgelorWorld.Quest.QuestLogTest do
     end
 
     test "a turn-in of any other Completed quest does not take it again" do
-      # A quest_history count of 1, 2, 3 with the rewards given each time (vm1, 2026-12-10): 8961 pays.
+      # 8961 pays, and a turn-in that took it again would pay each time.
       {:ok, info} = Info.get(8961)
       assert Info.auto_complete?(info)
       refute Info.one_click?(info)

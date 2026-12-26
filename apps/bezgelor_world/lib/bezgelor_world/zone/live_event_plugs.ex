@@ -17,6 +17,7 @@ defmodule BezgelorWorld.Zone.LiveEventPlugs do
   (`BezgelorWorld.LiveEvents.SafeSpots`); one who is dead then, once it lives again there. Who stands on a listed
   place of a plug's own ground or props when it goes is taken to the city's floor the same way: a client can leave its
   player hanging in the air where the ground was. A fall meanwhile costs no health. Nobody else is moved.
+  The places are listed by socket, and Pikefall's (1167) has none: its camp moves nobody as it comes or goes.
   """
 
   require Logger

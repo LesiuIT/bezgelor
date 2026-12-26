@@ -3,7 +3,7 @@ defmodule BezgelorWorld.PublicEvent.EventJoinTest do
   What a player is told on joining an open-world public event (`ServerPublicEventStart`), for every event that
   starts by itself and for Pikefall Expedition (49) in particular.
 
-  Players' clients crashed after Pikefall's join while the event was built from guesses (GitHub #1978). The tests hold the
+  Players' clients crashed after Pikefall's join (GitHub #1978), and the cause was not found. The tests hold the
   line: a join names only objectives of the event, of a type the server runs, in the event's world.
   """
   use ExUnit.Case, async: true
@@ -102,6 +102,25 @@ defmodule BezgelorWorld.PublicEvent.EventJoinTest do
 
       assert :ok = ClientOracle.accepts?(World.ServerPublicEventStart.opcode(), payload),
              "event #{id}, team #{team}: the client refuses the join"
+    end
+  end
+
+  @tag :client_oracle
+  test "the client's parser takes Pikefall's join in the middle of a run: supplies, drills, the Stalagmight" do
+    {e, _} = PublicEvent.new(Data.template(@pikefall), Definitions.get(@pikefall), 1_000)
+    {supplies, _} = PublicEvent.activate(e, 214, 2_000)
+    {supplies, _} = PublicEvent.activate(supplies, @supply_depots, 2_000)
+    {drills, _} = PublicEvent.advance(supplies, @supply_depots, 15, 3_000)
+    {beast, _} = PublicEvent.advance(drills, 60, 50, 4_000)
+
+    for {e, open} <- [{supplies, @supply_depots}, {drills, 60}, {beast, 61}] do
+      assert e.objectives[open].status == :active
+
+      payload =
+        ClientOracle.encode(World.ServerPublicEventStart, PublicEvent.start_packet(e, 3, 5_000))
+
+      assert :ok = ClientOracle.accepts?(World.ServerPublicEventStart.opcode(), payload),
+             "objective #{open}"
     end
   end
 end

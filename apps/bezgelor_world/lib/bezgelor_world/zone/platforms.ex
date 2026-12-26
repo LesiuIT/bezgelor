@@ -22,12 +22,12 @@ defmodule BezgelorWorld.Zone.Platforms do
 
   ## A platform a script sends off
 
-  A script's spawn with `rail: spline_id` starts one more (`start/4`): it runs its spline once, from the start and at the
+  A script's spawn with `rail: spline_id` starts one more (`start/5`): it runs its spline from the start and at the
   time of the spline's nodes, turned as the nodes face, and stands at the end or where `{:halt_platform, who}` stops it
-  (`halt/3`). What a script spawns `aboard` it (`board/5`) rides along: the client is told the unit stands on the
+  (`halt/3`); with `rail_loop: true` it goes round a closed spline until then. What a script spawns `aboard` it (`board/5`) rides along: the client is told the unit stands on the
   platform (SetPlatform, then a position relative to it), and the zone's record of it goes where the platform goes. A
   player on it who does not move sends nothing, so the zone carries their position along too (`:rail_riders`). Hycrest
-  Insurrection's Population Enforcement Carrier, with its guards, is the one user so far.
+  Insurrection's Population Enforcement Carrier, with its guards, runs once, and Pikefall Expedition's two drill carts go round.
 
   ## Parked platforms
 

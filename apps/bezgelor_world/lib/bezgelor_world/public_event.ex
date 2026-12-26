@@ -945,7 +945,7 @@ defmodule BezgelorWorld.PublicEvent do
   @doc """
   The virtual items a unit of `creature_id` yields to the event when it is killed or used: the items
   of the active objectives whose units it is (`relied_units/1`), or one of whose TargetGroups it is a
-  member of (`groups`, `BezgelorWorld.Quest.Relations`). The pick-up is the progress; the item itself
+  member of (`groups`, `BezgelorWorld.Quest.Relations`), or for which the definition names it (`yields`). The pick-up is the progress; the item itself
   is only a name and an icon (`BezgelorData.PublicEvents.virtual_item/1`).
   """
   @spec virtual_yields(t(), non_neg_integer(), [non_neg_integer()]) :: [non_neg_integer()]

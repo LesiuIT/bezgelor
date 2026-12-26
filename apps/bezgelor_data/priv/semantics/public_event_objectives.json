@@ -3723,6 +3723,15 @@
      ],
      "issue": "#242",
      "reason": "The Chain Store station of the SuperMall (event 679): objective 4540 is the loss rule that follows the five-minute goal; the script succeeds the count when it fires. The data gives no way to know that this id is the one the script means."
+    },
+    {
+     "where": "apps/bezgelor_world/lib/bezgelor_world/scripts/pikefall_expedition.ex",
+     "match": "@bonus 214",
+     "ids": [
+      214
+     ],
+     "issue": "#3457",
+     "reason": "Pikefall Expedition (event 49): objective 214 is the 10-minute bonus; the script opens it together with the supply step when the camp stands, 20 s after the start. The data gives no way to know when the retail server opened it."
     }
    ],
    "next_experiment": "",

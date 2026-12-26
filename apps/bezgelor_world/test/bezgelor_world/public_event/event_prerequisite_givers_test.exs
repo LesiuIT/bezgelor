@@ -8,8 +8,8 @@ defmodule BezgelorWorld.PublicEvent.EventPrerequisiteGiversTest do
       "Mining Opportunity" (5284) was refused to everyone while Pikefall Expedition (49) was centred on its giver;
     * Equal ("only while in the event"): the giver must stand inside the join radius.
 
-  Checked for every quest whose prerequisite names an event the server defines, so a new definition or quest
-  cannot bring the refusal back.
+  Checked for every quest whose prerequisite names an event that the server defines with an area of its own. There is
+  none now: the one defined event with such a quest (49) takes in a whole zone.
   """
   use ExUnit.Case, async: true
 
