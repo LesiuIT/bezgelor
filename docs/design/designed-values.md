@@ -310,6 +310,28 @@ Within each area the most gameplay-relevant entries come first.
   `field_rows_at_origin/5`; tests `test/spell/field_position_telegraphs_test.exs`.
   Status: derived (the client's placement); that the server hit there too is
   inferred.
+- **Projected Spirit's line heal stays where the dash began and takes each unit
+  once per cast.** The dash (36233 and its tiers) casts the Multiphase line 36696
+  at the Esper and moves them 25 m in 750 ms (ForcedMove row 77240; our server puts
+  them at the end at once). The line's rows are on the caster (0x1): hidden segments
+  1-6, 6-11, 11-16 and 16-25 m ahead in phases 0 to 3, 200 ms apart, and the drawn
+  lane, 1-25 m, alone in phase 4. Placed again at the Esper they lay past the landing
+  point, and a unit in a segment was taken again by the lane. The rows now keep the
+  place and facing of the cast's start, for the drawn lane too (the Go's
+  InitialPosition), a unit an earlier phase took is not taken again, and the AoE
+  target count (5) is of allies over the whole cast. The Esper is the line's primary
+  target and is healed once, beside the 5. From displayed tier 4 each heal, the
+  Esper's own included, takes 2.5 s off the cooldown (row 228433). Basis: the segments
+  cover the length of the dash, and at 25 m in 750 ms the Esper is about 7, 13 and
+  20 m along as phases 1 to 3 go off, inside each one's segment as measured from the
+  start; the tooltip (text 292646), "restoring ... health to yourself and
+  $(spell=36696.aoeTc) allies"; the tier text (508500), "for each target healed".
+  Where: `spell/caster.ex` `@once_per_cast_lines`, `line_start/3` and
+  `@self_proxy_bases`, `spell/aoe_targets.ex` `limit/4`; tests
+  `test/spell/projected_spirit_test.exs`. Status: derived (the number 5, the Esper's
+  own heal); inferred (the place, that a unit counts once and the 5 over all phases,
+  the Esper's own heal for the cooldown). No retail recording was compared. Open (GitHub
+  #3639): a dash stopped by a wall keeps the whole 25 m, so an ally behind the wall can be healed.
 - **Without a hidden row, rows of identical geometry are one target** (shape,
   parameters, placement and facing): two preview decals (displayFlags 1 and
   2), a placement reticle (0x100) and its decal, duplicated data (Precision
@@ -733,6 +755,17 @@ Within each area the most gameplay-relevant entries come first.
   2026-12-24): Collider's Residual Energy (79729, cap 2) builds its Actuator with the second stack (37343: type 60, at
   least 2; text 575288, "Build 1 Actuator at 2 stacks"), not with a third hit. A deprecated Quantum Cascade counter
   (60094) is the only other such row. Status: designed, not checked in a client.
+- **A Proxy that asks for its own spell's buff counts the one its own cast puts on** (2026-12-25, GitHub #2911: Atomic
+  Spear's fourth tier gained nothing from the first Glance, so five stacks took six). Each Glance casts "Atomic Spear -
+  Fluff" (50150): a 5 s Fluff on the Warrior, and Proxy row 228532, which casts the counter 58556 (cap 5) while its caster
+  prerequisite 37033 holds: Atomic Spear on the bar at that tier, and the Warrior under 50150 (its second slot names 42908
+  with type 0, which asks nothing). Ours: the check counts the 50150 this cast puts on (`Spell.Caster`, `with_own_aura/3`). Basis: text 517878, "Each Glance increases
+  damage dealt by the next Atomic Spear. Stacks 5 times"; the spell's own rows, the Fluff (119199, orderIndex 0) before
+  the Proxy (orderIndex 2); and Discharge's counter (59980), whose Proxy comes before its
+  Fluff (orderIndex 0 and 1) and asks for exactly 3 stacks, so its bonus for "all ticks" needs the same reading. It is the
+  only Proxy row whose caster prerequisite asks for its own spell by id (type 15). Rows that ask not to be under their own
+  spell do so in prerequisiteIdCasterApply or prerequisiteIdTargetApply, whose reading is unchanged. No capture or client
+  function shows the order. Status: derived, not checked in a client.
 - **Each tick of Tier 8 Fissure adds a stack, though the ticks are one cast** (2026-12-24, GitHub #2588: no extra hit).
   Its proxy (60111) runs three phases 250 ms apart. Each puts a 500 ms Fluff on the foe (row 148311, stack group 1363,
   cap 3), and the third deals the extra hit (row 145014) to a foe with at least 2 stacks of 60111 from the Medic
@@ -1196,6 +1229,16 @@ Within each area the most gameplay-relevant entries come first.
   hits land builds one Actuator. Where: `BezgelorWorld.Spell.DesignedLinks` `on_start/1`, as for the Spellslinger's
   passives above. Status: client (spells, proc, amounts, durations), designed (the link and its moment), not checked in a
   client.
+
+- **Dematerialize puts its Tier 4 proc on with each press** (2026-12-25, issue 2911). Text 512951: "Purging a buff builds
+  $(eff=124105.data02rawInt) Actuator", the one row of Spell4 52498 (+1 Actuator on its caster). "Medic - Dematerialize -
+  T4 Proc" (79746, row 210233) casts it on proc trigger 27 of the purge (79747), once in 500 ms, and lasts 500 ms; no
+  Spell4Effects row casts 79746. Ours: a player's own press of Dematerialize casts it on the player, from tier index 5
+  (Tier 4) up, and the trigger is read as "the purge took a buff that can be dispelled (spell class 36) off another
+  unit". So a press builds one Actuator however many buffs it takes from however many foes, and none when there was
+  nothing to purge. No other proc on trigger 27 answers a purge. Where: `BezgelorWorld.Spell.DesignedLinks`
+  `on_start/1`, `Spell.AuraEffects` `purge_landed/5`, `Spell.Procs` `@purge_landed_procs`. Status: client (spells, proc,
+  amount, durations), designed (the link, its moment and the event), not checked in a client.
 
 - **Gate's Tier 4 Swiftness** (2026-12-24, issue 2911). Text 506206: "In addition, grants a Swiftness for
   $(eff=210600.durationMS)s", the one row of "Spellslinger - Gate - Swiftness" (Spell4 79822: 30% movement speed for
@@ -4274,7 +4317,7 @@ Within each area the most gameplay-relevant entries come first.
   directions and taken only where the terrain is there and not steep (at most 0.85 m up or down per metre, 3 m in
   all); without terrain data it does not walk. It stands 2 s, then digs in: Stand, `/sleep` (StandState 2, Emotes 32,
   whose way in from Default_Stand is Special_Burrow_Down, 6.7 s), then the pose again. A Whimthorn (`walk_m` [0, 0],
-  no way down) lies until disturbed. A fight brings it up (the combat stance is Stand); after a fight or a respawn it
+  no way down) lies until disturbed, and so do the Rockslide Boulderbacks and Frostburn Gronyx of the Nursery. A fight brings it up (the combat stance is Stand); after a fight or a respawn it
   stands `settle_ms` (2-3 s) and lies down where it is. Not a scripted unit without the `ambient_emotes` flag, a busy unit, one under incapacitating crowd
   control, a patrolling spawn, a world object or a quest scene's. Basis: retail recordings (the pose; that Shoveljaws
   walk a few metres now and then); the Emotes, ModelSequenceTransition and model tables (which pose and clips); the
@@ -11784,6 +11827,60 @@ Illium moved nobody, and nothing stood in the Enigma Chamber.
   places them), the glowing pattern itself (59856, 59871), and Avra Darkos (59986) and Axis Pheydra (59987), who wait by
   the teleporters. Status: not done.
 
+## The Nursery of Blighthaven (quests 9014, 9015 and 9016)
+
+Sources: the client's tables, the sightings of the Jabbithole archive (Datacube), and a recording of the live game
+(youtube.com/watch?v=pELeR-F4CAE, 2019, 26:40 to 51:52) by a player who had done 9014 and 9016 and held none of the three.
+
+- **Who stands in the element chambers** (Braving the Elements 9016). The archive's users saw every kind the six steps count
+  in its chamber. How many stand where is read off the recording's minimap, which has a dot for each unit; the place is the
+  square metre with the most sightings in that spot, the height the client's floor. Paradox and Grove stand on points of
+  their own (WorldLocation2 46060 and 46059). The Essences of Primal Logic and Water do not move: one stands on each
+  square metre with a sighting. Checked on the captured units: the minimap's dots lie 1 to 3 m from them.
+  Where: `SIGHTED_ROOM_UNITS` and `OWN_POINTS` of `tools/designed_spawns/generate.py`. Status: reference (the two points:
+  derived).
+- **The corrupted Pell** (Misery Loves Company 9015) stand by the same rule in the Transfusion Chamber (8, as many for each
+  sighting as in the Checkpoint, where the captures are fullest) and in the rooms at the ends of the chambers (3 to 6, as the
+  minimap shows), and five more in the Observation Rooms (our count). The Corrupted Eyebit (51945) is on no recording and in
+  no sighting, and is left out. Status: reference; the 13 units of the two
+  counts named here: guess.
+- **One With the Elements** (58628) is worn inside the Nursery (WorldZone 4310) by who has achieved or completed 9016, whenever
+  they did. Basis: the recording, the spell's own persistence (Prerequisite 30651) and Prerequisite 23844. Status: reference.
+- **One With Fire, Water, Earth, Air, Life and Logic** (72079 to 72084) come with the fiftieth essence of the element, while the
+  quest is under way. Basis: their description ("Q9016/Q9017 Elemental Buff"); no recording shows it. Status: derived.
+- **The Rockslide Boulderbacks and Frostburn Gronyx lie dug in** until somebody comes near (`creature_rest_cycles.json`): the
+  recording at 45:38 and 46:35, seen the same in the client. Status: reference.
+- **What a kill and an essence give.** A kill leaves the general draw (`Quest.KillDrops`: 1 to 5 of the 50, 3.25 on average), an Essence of Primal
+  Fire, Logic or Water gives 1. No recording and no page names the amounts. Status: guess.
+- **Life Drain** (57668) and **Dig** (57670) stand on an action bar (ActionBarShortcutSet 487 and 488, shown by 57667 and 57669) in
+  the Chamber of Primal Life and of Primal Earth while its step is open. Basis: the spells' tags and tooltips. Life Drain
+  gives the essences of one kill of its target. A dig brings up one Excavated Primal Geode (67434) 2 m away, which attacks
+  the digger, leaves essences as any kill does, and goes after a minute if nobody fights it: the archive has that
+  creature all over the chamber, where the others stand in groups. Status: the bars derived; what the two give is a guess.
+- **The lava burns.** The captured Fire Burn units (62372, 62374) cast their burn (72134) every 500 ms at the players within 8 or
+  15 m of them and 3 m of their height, as their auras (72103, 72113) say. Who has One With Fire or One With the Elements is
+  spared (Prerequisite 30688); where circles overlap one unit burns. It is meant to hurt: 5 times the unit's Assault Power,
+  about 4,400 before mitigation (the row of 72134; 3,970 for a level 50 character without gear). The same units lie in the lava of the Terrorformer of Depravity, and burn there too, among them where
+  some targets of Fragmentation (9914) stand. A player who is still arriving does not burn yet, as with the other
+  hazards. Status: derived.
+- **A protection is looked at again 1.5 s after it was given**, so that a change of zone meanwhile does not leave it on. Our
+  choice.
+- **The protection in the Chamber of Primal Fire goes by the quest as well as by the buff.** The terrain map has a zone outside
+  the Nursery (4152) over the chamber's north, 430 m higher, and the server may put the player there while they are in the chamber: the
+  buffs then go off until the zone is the chamber's again. The lava of this chamber (the units within 88 m of its middle,
+  the radius of WorldLocation2 41257) therefore spares who has done 9016 or holds the fifty essences of fire, with the buff or
+  without. Where: `PrimalElements.fireproof?/2`. Status: derived.
+- **The holographic recordings** (From Genesis to Revelations 9014). Each panel shows one of the client's texts (LocalizedText
+  499801, 499818, 499819, 499836, 499837). Four play a scene as the recording has it: the first line 5 s after the use, the
+  next ones 6 s apart, the figures gone 10 s after the last, all to half a second. Meanwhile the panel is in use for the
+  players within 150 m of it at the start (the rooms); who uses it all the same gets its text and starts no second scene. **Our choice**: the text goes to
+  the player who used the panel, and stays 5 s. Where: `scripts/holographic_recordings.ex`. Status: reference.
+- **The fifth panel** stands on its marker (WorldLocation2 41455), bound to the map's own panel there, as the captured four are.
+  Status: derived.
+- **The damaged recording** (#16) is the cinematic GC105, rebuilt from its two models: takes at 0, 5.933 and 6.167 s of 11.667 s.
+  The fades are the recording's. Its origin, WorldLocation2 47192, is derived. Where: `cinematic/drusera_recording.ex`.
+  Status: designed after a recording.
+
 ## Drusera and the Genesis Key (quests 10498 and 10499)
 
 Drusera calls every level 50 player to five quests that end with the Genesis Key worn and a Prime dungeon done (Just the
@@ -12146,9 +12243,10 @@ messages; everything below is ours.
   Which creature belongs to which objective is in no table: `specimen_survey_objectives.json` lists it per mission,
   read from the objectives' texts and the Creature2 rows (derived; 3247 reference; "The Elements of Creation", 3168,
   guess). Designed: in some missions only some of the objectives or bits have a unit in the mission's own episode
-  (survey 3168, checklist 3122; until "Scan targets the capture lacks" below, nine more); such a mission is complete
-  once every bit that a unit there holds is set. The five targets of "The Starblight Spreads" (3118, 3119) stand aboard
-  the crashed ships ("Aboard the crashed ships" below). Where: `path/scientist.ex`, `path/missions.ex`,
+  (checklist 3122; until "Scan targets the capture lacks" below, nine more, and the survey 3168 until the Nursery's Air
+  creatures stood); such a mission is complete once every bit that a unit there holds is set. The five targets of "The
+  Starblight Spreads" (3118, 3119) stand aboard the crashed ships ("Aboard the crashed ships" below). Where:
+  `path/scientist.ex`, `path/missions.ex`,
   `zone/path_hooks.ex`, `quest/checklist_index.ex`. Status: derived from the client; designed (missions with too few
   units in their episode); guess (the creatures of "The Elements of Creation").
 - **Scan targets the capture lacks** (2026-12-25, GitHub #3400, player report 3774): the client shows some of these

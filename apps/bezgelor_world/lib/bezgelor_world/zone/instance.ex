@@ -4512,6 +4512,9 @@ defmodule BezgelorWorld.Zone.Instance do
   def handle_info({:live_event_auras, guid}, state),
     do: {:noreply, state |> live_event_auras(guid) |> zone_auras(guid)}
 
+  def handle_info({:player_woke, guid}, state),
+    do: {:noreply, ScriptHooks.player_woke(state, guid, &script_effect/2)}
+
   # The persistent buffs a player came with through a change of world, for the time each has left.
   def handle_info({:carried_buffs, guid, visit, carried}, state) do
     case state.player_info[guid] do
@@ -5398,6 +5401,7 @@ defmodule BezgelorWorld.Zone.Instance do
   defp state_action?({:recent_event, _, _}), do: true
   defp state_action?({:dealt_heal, _, _, _}), do: true
   defp state_action?({:heal_landed, _, _, _}), do: true
+  defp state_action?({:purge_landed, _, _, _}), do: true
   defp state_action?({:heal_crit, _, _, _}), do: true
   defp state_action?({:damage, _, _, _}), do: true
   defp state_action?({:on_hit, _, _}), do: true
@@ -6049,6 +6053,13 @@ defmodule BezgelorWorld.Zone.Instance do
     if hit_from_proc?(state, healer, source),
       do: state,
       else: fire_unit_procs(state, healer, :heal_landed, target, source: source)
+  end
+
+  # A player's purge took a buff off a unit: the player's procs on that spell landing (Spell.Procs trigger 27).
+  defp apply_state_action(state, _guid, {:purge_landed, caster, target, source}) do
+    if hit_from_proc?(state, caster, source),
+      do: state,
+      else: fire_unit_procs(state, caster, :purge_landed, target, source: source)
   end
 
   # A critical direct heal: the healer's procs on a critical heal (Spell.Procs trigger 147).
@@ -10313,8 +10324,9 @@ defmodule BezgelorWorld.Zone.Instance do
       # What the worn items give and a change while dead did not (an imbuement finished by the party's kill).
       state = BezgelorWorld.EquipmentRefresh.sync_set_spells(put_in(state.player_info[guid].ghost, nil), guid)
 
-      # The auras of the event and of the place: a dead player who changed zone could cast none.
+      # The auras of the event and of the place, and the scripts': a dead player who changed zone could cast none.
       send(self(), {:live_event_auras, guid})
+      send(self(), {:player_woke, guid})
 
       # Out of combat, the movement mode's sprint comes back (Zone.Mobility): a player who died in a fight lost it when
       # the fight began, and the fight's end, while dead, gave none (GitHub #2169).
