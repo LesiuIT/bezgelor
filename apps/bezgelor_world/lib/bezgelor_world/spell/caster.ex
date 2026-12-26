@@ -4839,11 +4839,8 @@ defmodule BezgelorWorld.Spell.Caster do
       # Each of its hit areas takes the units inside it, also areas of identical geometry (a script's: Smashy's two
       # circles hit twice), `select_targets/5`.
       every_area: Map.get(request, :every_area, false),
-      # A field: its telegraphs strike whoever stands in them at each tick, for the spell's duration (`field_step/2`); an
-      # aura tick only players and units a player owns.
-      field: laid? or Map.get(request, :field, false) == true or aura_tick?(request),
-      # One tick of an aura its unit always carries (`aura_tick?/1`).
-      aura_tick: aura_tick?(request),
+      # A field: its telegraphs strike whoever stands in them at each tick, for the spell's duration (`field_step/2`).
+      field: laid? or Map.get(request, :field, false) == true,
       # A field a player's ability left behind (`laid_field?/3`) or laid for allies (`ally_field?/3`).
       laid_field: laid?,
       # The most its lasting effects may last, in ms (nil: their durationTime): a buff put
@@ -4864,8 +4861,14 @@ defmodule BezgelorWorld.Spell.Caster do
       paces_channel: if(paces_builder?(spell4, request), do: @gcd_own)
     }
 
-    # (the one tick of a field that began long ago: `field_step/2`, `field_row/3`, `go_packet/3`)
-    cast = if cast.aura_tick, do: Map.merge(cast, %{field_until: now, went: true, quiet_repeats: true}), else: cast
+    # One tick of an aura its unit always carries (`aura_tick?/1`): the tick of a field that began long ago (`field_step/2`,
+    # `field_row/3`, `go_packet/3`). It strikes only players and units a player owns.
+    cast = Map.put(cast, :aura_tick, aura_tick?(request))
+
+    cast =
+      if cast.aura_tick,
+        do: Map.merge(cast, %{field: true, field_until: now, went: true, quiet_repeats: true}),
+        else: cast
 
     channel = starting_channel(spell4)
 
@@ -5325,24 +5328,13 @@ defmodule BezgelorWorld.Spell.Caster do
        when is_integer(target) and target > 0 and target != guid,
        do: target
 
-  @target_type_unit 1
-  # A quest ability pressed at a unit (ClientCastObjectiveAbility, a spell whose target mechanic is a unit) names it. The
-  # client flies the spell's missile to the primary target and plays the target visuals on it: with the player named, the
-  # Lopp Grenade (69084) went up over the thrower and did not burst on the canister ("Soulrot Survivor" 7907; a retail
-  # recording, https://www.youtube.com/watch?v=TgZX9iYvPZw&t=1764, against a client test, 2026-12-26).
-  defp primary_target(%{guid: guid}, %{objective_ability: true, spell4_id: id, target_id: target})
-       when is_integer(target) and target > 0 and target != guid do
-    with {:ok, spell4} <- Store.get(:spells, id), @target_type_unit <- Store.spell4_target_type(spell4),
-      do: target,
-      else: (_ -> guid)
-  end
-
   # The probe's casts at a unit (`as_shown/3`) name that unit: a recording shows Clone's beam run from the probe to
   # the detonator and the red glow on the detonator (target visual 12819). With the caster named, the probe glowed itself.
-  defp primary_target(unit, request), do: probe_aim(unit, request) || unit.guid
+  defp primary_target(unit, request), do: probe_aim(unit, request) || ability_aim(unit, request) || unit.guid
 
   # The unit a press of the probe's bar is aimed at, for a spell that takes one (Clone 32888, Create Projection 33665),
   # or nil: the press of Detonate, a "Self" spell, carries whatever unit is selected too.
+  @target_type_unit 1
   defp probe_aim(%{shown_as: {_probe, spells}, guid: guid}, %{spell4_id: id, target_id: target})
        when is_integer(target) and target > 0 and target != guid do
     with true <- id in spells, {:ok, spell4} <- Store.get(:spells, id), @target_type_unit <- Store.spell4_target_type(spell4) do
@@ -5353,6 +5345,20 @@ defmodule BezgelorWorld.Spell.Caster do
   end
 
   defp probe_aim(_unit, _request), do: nil
+
+  # The unit a quest ability is pressed at (ClientCastObjectiveAbility, for a spell whose target mechanic is a unit), or nil. The
+  # client flies the spell's missile to the primary target and plays the target visuals on it: with the player named, the
+  # Lopp Grenade (69084) went up over the thrower and did not burst on the canister ("Soulrot Survivor" 7907; a retail
+  # recording, https://www.youtube.com/watch?v=TgZX9iYvPZw&t=1764, against a client test, 2026-12-26). A row the client draws on
+  # the target lies round that unit too (`aimed_at/2`): the 5 m circle of the Sticky Grenade 29855.
+  defp ability_aim(%{guid: guid}, %{objective_ability: true, spell4_id: id, target_id: target})
+       when is_integer(target) and target > 0 and target != guid do
+    with {:ok, spell4} <- Store.get(:spells, id), @target_type_unit <- Store.spell4_target_type(spell4),
+      do: target,
+      else: (_ -> nil)
+  end
+
+  defp ability_aim(_unit, _request), do: nil
 
   # The class mechanic's alternate spell (Spell4.spell4IdMechanicAlternateSpell):
   # a Spellslinger under Spell Surge (a spell of spell group 615, its buff)
@@ -9763,10 +9769,11 @@ defmodule BezgelorWorld.Spell.Caster do
   # the caster as caster (0x1) and the unit as primary target (0x2) where it stands. Naming only
   # the caster (0x2 in the start, 0x3 in the Go) made the client draw the spell's target rows
   # (TelegraphDamage targetTypeFlags 0x2) under the player, and a start without 0x1 played none of
-  # the spell's caster visuals (Spell4Visual targetTypeFlags 0x1), such as its sound. A probe's press at a unit (`as_shown/3`) is
-  # aimed at it too, but its start names the caster alone: the press does not say where the unit stands. The unit or nil.
+  # the spell's caster visuals (Spell4Visual targetTypeFlags 0x1), such as its sound. A probe's press at a unit (`as_shown/3`)
+  # and a quest ability's (`ability_aim/2`) are aimed at it too, but the start names the caster alone: the press does not say
+  # where the unit stands. The unit or nil.
   defp aimed_at(%{type: :player, guid: guid} = unit, request) do
-    with true <- not user_initiated?(request) or probe_aim(unit, request) != nil,
+    with true <- not user_initiated?(request) or (probe_aim(unit, request) || ability_aim(unit, request)) != nil,
          false <- Map.has_key?(request, :field_unit) and not Map.get(request, :places_field_unit, false),
          target when is_integer(target) and target > 0 and target != guid <- Map.get(request, :target_id) do
       target

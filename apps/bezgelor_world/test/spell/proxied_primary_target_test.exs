@@ -89,6 +89,22 @@ defmodule BezgelorWorld.Spell.ProxiedPrimaryTargetTest do
     end
   end
 
+  # The InitialPositions of the start and of the Go of such a press: `[{unit, flags, position}]` of each.
+  defp ability_positions(spell4_id, player, target) do
+    world = world([player, target])
+    request = %{spell4_id: spell4_id, client_cast_id: 7, target_id: target.guid, objective_ability: true}
+    {state, actions} = Caster.cast(Caster.new(), request, player, 1_000)
+    cast_id = hd(for {:schedule, _, id} <- actions, do: id)
+    {_state, executed} = Caster.execute(state, cast_id, player, 1_000, world)
+    [start | _] = for {:start, start} <- decode(actions), do: start
+    [go | _] = for {:go, go} <- decode(executed), do: go
+    for packet <- [start, go], do: Enum.map(packet.initial_positions, &{&1.unit_id, &1.flags, &1.position})
+  end
+
+  defp assert_near({x, y, z}, {a, b, c}) do
+    for {p, q} <- [{x, a}, {y, b}, {z, c}], do: assert_in_delta(p, q, 0.01)
+  end
+
   defp canister(guid, position) do
     guid
     |> player(position)
@@ -106,6 +122,19 @@ defmodule BezgelorWorld.Spell.ProxiedPrimaryTargetTest do
       assert {[[{hit, _}]], did} = result
       assert hit == canister.guid
       assert :despawn_unit in did
+    end
+
+    # The Sticky Grenade of a path mission: the client draws a 5 m circle on the target, where the server says it stands.
+    test "places the unit where it stands, so a circle on the target is drawn there and not round the player" do
+      player = player(0x2000_0001, @pos)
+      target = canister(0x4000_0007, at(8.0, 0.0))
+      assert [start, go] = ability_positions(29_855, player, target)
+      # (the press does not say where the unit stands: the start names the player as the caster alone)
+      assert [{guid, 0x1, _}] = start
+      assert guid == player.guid
+      assert [{^guid, 0x1, _}, {unit, 0x2, position}] = go
+      assert unit == target.guid
+      assert_near(position, target.position)
     end
 
     test "one for the player alone, or for a point on the ground, names the player as before" do

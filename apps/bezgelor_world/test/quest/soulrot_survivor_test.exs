@@ -12,7 +12,7 @@ defmodule BezgelorWorld.Quest.SoulrotSurvivorTest do
   import BezgelorWorld.CombatCase, only: [move: 3, spawn_creature: 3, view: 2]
 
   import BezgelorWorld.ScriptCase,
-    only: [start_zone: 1, connection: 0, enter: 3, collect_packets: 1, collect_packets_for: 1, eventually: 2]
+    only: [start_zone: 1, connection: 0, connection: 1, enter: 3, collect_packets: 1, collect_packets_for: 1, eventually: 2]
 
   alias BezgelorData.{StandingAuras, Store}
   alias BezgelorProtocol.{CreatureView, PacketWriter, ServerMessages}
@@ -93,18 +93,31 @@ defmodule BezgelorWorld.Quest.SoulrotSurvivorTest do
     refute Enum.any?(packets, &(elem(&1, 0) in [:server_spell_start, :server_spell_finish]))
   end
 
-  test "a tick names only whom it struck, and takes its entry off them again, at every client", ctx do
+  test "a tick names only whom it struck, and takes its entry off them again right after, at every client", ctx do
     # The row lasts until it is removed, and the aura's cast has no end: left there, the client kept the debuff on a player
     # who had walked out.
-    cast = StandingAuras.cast_id(ctx.canister)
+    other = other_viewer(ctx, 9.0)
     player = player(ctx, 7.0, luck: false)
     step(ctx, player, 3.0)
+    cast = StandingAuras.cast_id(ctx.canister)
 
-    removal = fn -> receive do: ({:sent, :server_spell_buff_remove, data, _} -> data), after: (5_000 -> nil) end
-    assert_receive {:sent, :server_spell_go, <<^cast::little-32, _::bits>> = go, _}, 5_000
-    assert [%{unit_id: ^player}] = ServerMessages.decode(:server_spell_go, go).targets
-    assert <<^cast::little-32, _::bits>> = data = removal.()
-    assert :binary.match(data, <<ctx.canister::little-32>>) == :nomatch
+    messages = messages_for(1_900)
+
+    # The Gos and removals of the aura's cast, in the order they came: the first tick's.
+    of_cast = fn packets ->
+      for({op, <<^cast::little-32, _::bits>> = data} <- packets, op in [:server_spell_go, :server_spell_buff_remove], do: {op, data})
+      |> Enum.take(2)
+    end
+
+    mine = of_cast.(for {:sent, op, data, _} <- messages, do: {op, data})
+    theirs = of_cast.(for {^other, {:sent, op, data, _}} <- messages, do: {op, data})
+
+    for packets <- [mine, theirs] do
+      assert [server_spell_go: go, server_spell_buff_remove: removal] = packets
+      assert [%{unit_id: ^player}] = ServerMessages.decode(:server_spell_go, go).targets
+      # (server_unique_id, a count of 32 bits, the units)
+      assert <<^cast::little-32, 1::little-32, ^player::little-32, _::bits>> = removal
+    end
   end
 
   test "between the circle and the canister's reach the tick strikes nobody and sends nothing", ctx do
@@ -183,6 +196,34 @@ defmodule BezgelorWorld.Quest.SoulrotSurvivorTest do
   defp view_packets(ctx) do
     [creature] = Instance.creatures_in_range(ctx.zone, @spot, 5.0, true)
     creature |> Creatures.view_state() |> CreatureView.packets_for()
+  end
+
+  # Every message of the next `ms`, in the order they came.
+  defp messages_for(ms), do: messages_until(System.monotonic_time(:millisecond) + ms)
+
+  defp messages_until(deadline) do
+    receive do
+      message -> [message | messages_until(deadline)]
+    after
+      max(deadline - System.monotonic_time(:millisecond), 0) -> []
+    end
+  end
+
+  # A second player with a connection of their own, whose packets come as `{:other_client, packet}`.
+  defp other_viewer(ctx, metres) do
+    test = self()
+    {x, y, z} = @spot
+
+    relay =
+      spawn_link(fn -> Stream.repeatedly(fn -> receive(do: (packet -> send(test, {:other_client, packet}))) end) |> Stream.run() end)
+
+    conn = connection(relay)
+    id = System.unique_integer([:positive])
+    MemoryStore.reset(id)
+    on_exit(fn -> MemoryStore.reset(id) end)
+    enter(ctx.zone, conn, id: id, position: {x + metres, y, z}, character: [class: 1, level: 38, faction_id: 167])
+    view(ctx.canister, conn)
+    :other_client
   end
 
   defp canister_state(ctx), do: Enum.find(Instance.creatures_in_range(ctx.zone, @spot, 5.0), &(&1.entity.guid == ctx.canister))

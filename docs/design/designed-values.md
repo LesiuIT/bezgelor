@@ -4348,7 +4348,9 @@ Within each area the most gameplay-relevant entries come first.
   (https://www.youtube.com/watch?v=TgZX9iYvPZw&t=1764) shows the flight and the blast; the client's code (0x140545760,
   0x140541130, and 0x140543630 with 0x140543460 for the wait until the missile lands). A unit that a player's spell takes away
   is listed in the ServerSpellGo with that DespawnUnit row, for the client plays target visuals only on a unit the Go lists.
-  Where: `Spell.Caster` `primary_target/2`, `with_leaving/4`. Status: reference (69084), derived (the others).
+  An item of the quest tracker pressed at a unit names it as well (eight spells, five with such a missile), and a circle the
+  client draws on the target lies round that unit (the Sticky Grenade of path mission 867, 29855: 5 m).
+  Where: `Spell.Caster` `ability_aim/2`, `aimed_at/2`, `with_leaving/4`. Status: reference (69084), derived (the others).
 
 - **Breath under water.** Swimmers lose breath, an empty meter hurts, and the
   meter refills at the surface (`Zone.Breath`, `BezgelorCore.Breath`; research:

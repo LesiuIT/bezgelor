@@ -2720,7 +2720,7 @@ defmodule BezgelorWorld.Zone.Instance do
 
       in_reach and match?({:item, _}, source) ->
         {:item, item_ids} = source
-        {:noreply, cast_quest_item(state, guid, info.character, request, item_ids)}
+        {:noreply, cast_quest_item(state, guid, info.character, Map.put(request, :objective_ability, true), item_ids)}
 
       allowed and in_reach ->
         request = state |> at_step_unit(guid, request) |> Map.put(:objective_ability, true)
