@@ -4514,7 +4514,7 @@ defmodule BezgelorWorld.Zone.Instance do
     do: {:noreply, state |> live_event_auras(guid) |> zone_auras(guid)}
 
   def handle_info({:player_woke, guid}, state),
-    do: {:noreply, ScriptHooks.player_woke(state, guid, &script_effect/2)}
+    do: {:noreply, state |> step_forms(guid) |> ScriptHooks.player_woke(guid, &script_effect/2)}
 
   # The persistent buffs a player came with through a change of world, for the time each has left.
   def handle_info({:carried_buffs, guid, visit, carried}, state) do
@@ -11871,8 +11871,8 @@ defmodule BezgelorWorld.Zone.Instance do
   # `{:player_cast, ...}` does, and it is taken off when the log no longer does or the player is no longer
   # where the quest's step before it is done. What is eligible is compared with what the player actually
   # holds (the auras it wears and the casts still under way), so a form that did not land is put on at the
-  # next change and one already on is not cast again. Runs at entry and after every quest change and zone
-  # change, including one that leaves the log alone.
+  # next change and one already on is not cast again. Runs at entry, after every quest change and zone
+  # change, including one that leaves the log alone, and when a dead player wakes: a ghost casts nothing.
   defp step_forms(state, guid) do
     with %{} = info <- Map.get(state.player_info, guid),
          %Entity{position: position} <- Map.get(state.entities, guid) do
@@ -11883,8 +11883,8 @@ defmodule BezgelorWorld.Zone.Instance do
            MapSet.size(BezgelorWorld.Quest.StepForms.wanted(info[:quests])) == 0 do
         state
       else
-        wanted =
-          BezgelorWorld.Quest.StepForms.wanted(info[:quests], step_form_place(state, position))
+        place = step_form_place(state, position)
+        wanted = BezgelorWorld.Quest.StepForms.wanted(info[:quests], place, held)
 
         sync_step_forms(state, guid, held, wanted)
       end
@@ -11905,10 +11905,13 @@ defmodule BezgelorWorld.Zone.Instance do
         )
       end)
 
+    # Without the spell's 2 s cast: movement interrupts it (propertyFlags 0x200), and a player who comes
+    # back to the place is on the move.
     Enum.reduce(MapSet.difference(wanted, held), state, fn spell4_id, state ->
       script_effect(
         state,
-        {:player_cast, guid, %{spell4_id: spell4_id, target_id: guid, user_initiated: false}}
+        {:player_cast, guid,
+         %{spell4_id: spell4_id, target_id: guid, user_initiated: false, instant: true}}
       )
     end)
   end

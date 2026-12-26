@@ -454,6 +454,7 @@ defmodule BezgelorWorld.Spell.Caster do
             guid: non_neg_integer(),
             position: {number(), number(), number()}
           },
+          optional(:instant) => boolean(),
           optional(:proxy_point) => %{position: {number(), number(), number()}, yaw: number()}
         }
 
@@ -5395,6 +5396,9 @@ defmodule BezgelorWorld.Spell.Caster do
   # client (`Zone.ClientSideInteractions.activate_cast_time/3`).
   # (and a buff that came with the player through a change of world is on at once)
   defp with_activate_cast_time(spell4, %{carried_rows: %{}}), do: %{spell4 | cast_time: 0}
+
+  # A cast the server makes with no cast bar (`instant: true`): a quest's form (Quest.StepForms).
+  defp with_activate_cast_time(spell4, %{instant: true}), do: %{spell4 | cast_time: 0}
 
   defp with_activate_cast_time(spell4, %{activate_cast_time: ms}) when is_integer(ms) and ms > 0,
     do: %{spell4 | cast_time: ms}

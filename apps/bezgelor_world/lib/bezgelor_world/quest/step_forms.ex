@@ -27,8 +27,12 @@ defmodule BezgelorWorld.Quest.StepForms do
   Glade, world 51, zone 300), which holds for the zone itself and every zone inside it
   (`WorldZone.ancestors/1`: 1806, a cave of the glade, but not 1828 beside it). A residence or an
   instance map is not the open world, and an area the map does not have there counts only at the step's
-  own markers: a stale report of the glade is not the place. `wanted/1` stays the log's alone, for a
-  caller with no place to give.
+  own markers: a stale report of the glade is not the place. A form already on stays on over such ground
+  (`wanted/3`): the map has a hole of 32 m in the glade itself, beside the first Dig Spot. `wanted/1`
+  stays the log's alone, for a caller with no place to give.
+
+  The form is put on without the 2 s cast 36424 has (designed): movement interrupts that one, and a
+  player who ran back into the glade had Dig on the tracker without the form and its bar.
   """
 
   alias BezgelorData.Store
@@ -88,12 +92,13 @@ defmodule BezgelorWorld.Quest.StepForms do
 
   @doc """
   The form spells `log` calls for of a player at `place` (`place/0`): those of the rules whose quest is
-  Accepted, whose step before the form's is complete, and whose place the player is in (`here?/2`).
+  Accepted, whose step before the form's is complete, and whose place the player is in (`here?/2`). A form
+  of `held` (those the player has on) also stays in the rule's world where the map knows no area.
   """
-  @spec wanted(term(), place()) :: MapSet.t(non_neg_integer())
-  def wanted(log, place) do
+  @spec wanted(term(), place(), MapSet.t(non_neg_integer())) :: MapSet.t(non_neg_integer())
+  def wanted(log, place, held \\ MapSet.new()) do
     for %{spell4_id: spell} = rule <- open_rules(log),
-        here?(rule, place),
+        here?(rule, place) or (spell in held and unmapped?(rule, place)),
         into: MapSet.new(),
         do: spell
   end
@@ -135,6 +140,12 @@ defmodule BezgelorWorld.Quest.StepForms do
   end
 
   def here?(_rule, _place), do: false
+
+  # Ground of the rule's world that the map has no area for.
+  defp unmapped?(%{homes: homes}, %{open: true, world_id: world, area: nil}),
+    do: Enum.any?(homes, fn {home_world, _zone} -> home_world == world end)
+
+  defp unmapped?(_rule, _place), do: false
 
   defp in_home?(homes, area) do
     Enum.any?(homes, fn {_world, home_zone} ->

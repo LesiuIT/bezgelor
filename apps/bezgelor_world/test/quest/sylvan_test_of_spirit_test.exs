@@ -138,6 +138,33 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
     end
   end
 
+  # The map has no area for a 32 m square of the glade, 10 m from the first Dig Spot.
+  test "over ground the map has no area for, a form on stays on and none is put on" do
+    log =
+      QuestLog.new([
+        %{id: @quest, state: 1, flags: 2, objectives: [1, 1, 1, 0, 0, 0], reset: nil}
+      ])
+
+    hole = %{world_id: 51, position: {2600.0, -930.0, -2640.0}, area: nil, open: true}
+    on = MapSet.new([@vind_form])
+
+    assert StepForms.wanted(log, %{hole | area: 300}) == on
+    assert StepForms.wanted(log, hole, on) == on
+    assert StepForms.wanted(log, hole) == MapSet.new()
+
+    # Not in another world, in an instance, or in an area the map does know.
+    assert StepForms.wanted(log, %{hole | world_id: 22}, on) == MapSet.new()
+    assert StepForms.wanted(log, %{hole | open: false}, on) == MapSet.new()
+    assert StepForms.wanted(log, %{hole | area: 1_828}, on) == MapSet.new()
+    # Nor once the quest is done.
+    done =
+      QuestLog.new([
+        %{id: @quest, state: 2, flags: 2, objectives: [1, 1, 1, 1, 1, 1], reset: nil}
+      ])
+
+    assert StepForms.wanted(done, hole, on) == MapSet.new()
+  end
+
   # Reports: "after Yaenna's transformation into a Vind the character's appearance does not
   # change and the tracking spell is refused". The quest text says "Speak to Yaenna to be
   # transformed"; the transformation is 36424, which nothing in the client data casts.
@@ -592,6 +619,55 @@ defmodule BezgelorWorld.Quest.SylvanTestOfSpiritTest do
       assert %{state: 1, objectives: [1, 1, 1, 1, 0, 0]} = quest(id)
       assert {:ok, %{log: log}} = Instance.command_snapshot(zone, guid)
       assert %{state: 1, objectives: [1, 1, 1, 1, 0, 0]} = log.quests[@quest]
+    end
+
+    # The form's own cast takes 2 s and movement interrupts it (36424, propertyFlags 0x200): a player who
+    # runs back in and does not stop had Dig on the tracker, but no form and no bar.
+    @tag :terrain
+    @tag :zone_map
+    test "a player who runs back into the glade and does not stop has the form", %{
+      id: id,
+      zone: zone
+    } do
+      {world, _instance} = zone
+      points = walk_points(world)
+      {x, _, last_z} = outside = List.last(points)
+
+      guid = enter_at_yaenna(zone, id, outside, @beyond_glade)
+      refute eventually(fn -> @vind_form in auras(zone, guid) end, 500), "not in the glade yet"
+
+      # Half a metre every 50 ms, 4 s of it: longer than the spell's own cast.
+      start = {session(zone, guid, outside, @beyond_glade), 0}
+
+      {_session, seen} =
+        Enum.reduce(1..80, start, fn n, {session, seen} ->
+          z = last_z + n * 0.5
+          position = {x, Terrain.height_at(world, x, z), z}
+          Instance.player_moved(zone, guid, position, nil)
+          session = WorldZone.moved(session, position)
+          Process.sleep(50)
+          {session, seen + if(@vind_form in auras(zone, guid), do: 1, else: 0)}
+        end)
+
+      assert seen > 0, "the form was not put on while the player ran on"
+      assert @vind_form in auras(zone, guid), "the form went again"
+      assert @bar_set in bar_sets(zone, guid)
+    end
+
+    test "a player who dies in the glade has the form again when they wake", %{
+      id: id,
+      zone: zone
+    } do
+      guid = enter_at_yaenna(zone, id, @yaenna_at, @glade)
+      assert eventually(fn -> @vind_form in auras(zone, guid) end, form_window())
+      assert {:ok, :killed} = Instance.death_admin(zone, guid, :kill)
+      _ = Instance.info(zone)
+      assert {:ok, _} = Instance.death_admin(zone, guid, :revive)
+
+      assert eventually(fn -> @vind_form in auras(zone, guid) end, form_window()),
+             "the form is on again after the death"
+
+      assert @bar_set in bar_sets(zone, guid)
     end
 
     # The positions of the walk out of the glade: a metre apart at x 2774, each at the terrain's
