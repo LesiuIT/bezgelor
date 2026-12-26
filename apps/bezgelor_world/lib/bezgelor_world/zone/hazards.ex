@@ -32,6 +32,9 @@ defmodule BezgelorWorld.Zone.Hazards do
   spares them: a mine is out of the view of the player who disarmed it for minutes (`Zone.Instance`, a spent unit)
   while it lies there for everybody else, and arms again as soon as it is no longer busy.
 
+  A `standing` hazard carries its spell as an aura that is always there (`BezgelorData.StandingAuras`): the players see it with
+  the unit, and what the hazard casts is one tick of it on whoever stands in it (`Spell.Caster`, `aura_tick_of`).
+
   A hazard casts nothing while a script runs it, while it fights, dies or casts, or at a player
   who is dead, still loading or more than `@height_band` m above or below it. Who the spell hurts
   is the spell's and the faction rules' business (`Faction.units_hostile?/2`). One that `pulls` takes only
@@ -102,7 +105,10 @@ defmodule BezgelorWorld.Zone.Hazards do
       fuse_ms: 2_000,
       foe: 166,
       respite_ms: 3_000
-    }
+    },
+    # Soulrot Canister (Wilderrun, Kel Ulgar; Soulrot Survivor 7907, GitHub #3644): its standing aura, the Soulrot Mist
+    # (69079), by its Damage row: 0.2 of the target's maximum health every 500 ms in its 5 m circle.
+    38_434 => %{spell: 69_079, reach: 5.0, every_ms: 500, standing: true}
   }
 
   @doc "The designed hazard list."
@@ -277,6 +283,17 @@ defmodule BezgelorWorld.Zone.Hazards do
       user_initiated: false
     }
   end
+
+  # (`blast: true`: who does not see the unit or is still loading is spared, also when somebody else sets the tick off)
+  defp request(%{standing: true} = hazard, self, _guid, _player, _position),
+    do: %{
+      spell4_id: hazard.spell,
+      target_id: self,
+      user_initiated: false,
+      aura_tick_of: BezgelorData.StandingAuras.cast_id(self),
+      blast: true,
+      max_height: @height_band
+    }
 
   defp request(hazard, self, guid, player, _position) do
     if at_self?(hazard.spell),

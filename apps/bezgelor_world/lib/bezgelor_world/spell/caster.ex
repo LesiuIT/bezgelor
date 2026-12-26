@@ -650,7 +650,7 @@ defmodule BezgelorWorld.Spell.Caster do
 
       {caster, channel_actions} = end_channels(caster, spell4, cast_request, unit, now)
 
-      cast_id = next_cast_id()
+      cast_id = Map.get(cast_request, :aura_tick_of) || next_cast_id()
       {caster, actions} = start(caster, spell4, cast_request, unit, now, cast_id)
       {caster, charge_actions} = use_charge(caster, spell4, cast_request, unit, now)
 
@@ -2283,6 +2283,12 @@ defmodule BezgelorWorld.Spell.Caster do
 
   defp field_step(cast, _now), do: cast
 
+  # A cast that is one tick of an aura its unit has carried since it stands there (`BezgelorData.StandingAuras`; the request's
+  # `aura_tick_of` is the id the client knows that aura by). The client was shown it with the unit
+  # (`BezgelorProtocol.CreatureView`), so the tick sends no ServerSpellStart and no ServerSpellFinish, and a
+  # ServerSpellGo only when it strikes somebody.
+  defp aura_tick?(request), do: is_integer(Map.get(request, :aura_tick_of))
+
   # The tick of a field: the shortest tickTime of its periodic Damage, Transference and area Proxy rows (0: none).
   defp field_tick(spell4) do
     spell4.id
@@ -2843,6 +2849,10 @@ defmodule BezgelorWorld.Spell.Caster do
 
             not last? ->
               {caster, [{:schedule, max(Enum.at(steps, index + 1).at - step.at, 0), cast_id}]}
+
+            # (the aura goes on, so its cast has no ServerSpellFinish)
+            Map.get(cast, :aura_tick) == true ->
+              {caster, []}
 
             # (a script's `hold_finish_ms` holds a proxied cast's Finish too: Wrathbone's Magma Rock circle, 77000, a
             # proxy of his cast, was taken down at its last execution, before the rock landed, a tester, 2026-12-11)
@@ -4821,7 +4831,9 @@ defmodule BezgelorWorld.Spell.Caster do
       # circles hit twice), `select_targets/5`.
       every_area: Map.get(request, :every_area, false),
       # A field: its telegraphs strike whoever stands in them at each tick, for the spell's duration (`field_step/2`).
-      field: laid? or Map.get(request, :field, false) == true,
+      field: laid? or Map.get(request, :field, false) == true or aura_tick?(request),
+      # One tick of an aura its unit always carries (`aura_tick?/1`).
+      aura_tick: aura_tick?(request),
       # A field a player's ability left behind (`laid_field?/3`) or laid for allies (`ally_field?/3`).
       laid_field: laid?,
       # The most its lasting effects may last, in ms (nil: their durationTime): a buff put
@@ -4841,6 +4853,9 @@ defmodule BezgelorWorld.Spell.Caster do
       # it proxies hold.
       paces_channel: if(paces_builder?(spell4, request), do: @gcd_own)
     }
+
+    # (the one tick of a field that began long ago: `field_step/2`, `field_row/3`, `go_packet/3`)
+    cast = if cast.aura_tick, do: Map.merge(cast, %{field_until: now, went: true, quiet_repeats: true}), else: cast
 
     channel = starting_channel(spell4)
 
@@ -4937,10 +4952,14 @@ defmodule BezgelorWorld.Spell.Caster do
     if start_telegraphs != [],
       do: log_telegraph_start(unit, cast_id, spell4, request, start_telegraphs)
 
+    # (the aura already lies round its unit: nothing turns and nothing starts)
+    begins =
+      if cast.aura_tick,
+        do: [],
+        else: hold ++ spawn ++ start_packets(start_request, cast_id, unit, start_telegraphs, start_packet)
+
     {caster,
-     hold ++
-       spawn ++
-       start_packets(start_request, cast_id, unit, start_telegraphs, start_packet) ++
+     begins ++
        started ++
        [{:schedule, if(csi?, do: @csi_open_limit_ms, else: hd(schedule.steps).at), cast_id}]}
   end

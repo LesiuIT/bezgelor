@@ -115,7 +115,8 @@ defmodule BezgelorWorld.Zone.HazardsTest do
         {48_281, "Cactoid of the Defile", 167},
         {39_170, "Strainpod of Vitara's Refuge", 166},
         {34_807, "Land Mine of the Volatile Field", 167},
-        {23_151, "Sunderstone Proximity Mine", 166}
+        {23_151, "Sunderstone Proximity Mine", 166},
+        {38_434, "Soulrot Canister of Kel Ulgar", 167}
       ] do
     test "the #{name} (#{creature_id}) hurts a player who walks into it", %{
       zone: zone,
@@ -145,10 +146,11 @@ defmodule BezgelorWorld.Zone.HazardsTest do
     end
   end
 
-  # Hazards whose spell no table links to the unit: the spell's base is named for it (#1955, #2067):
+  # Hazards whose spell no table links to the unit: the spell's base is named for it (#1955, #2067, #3644):
   # the unit's name, then the base's name.
   @named_by_base %{
     34_807 => {"Q7149 - Landmine", "Land Mine Proximity"},
+    38_434 => {"Wilderrun - 2 - Q7907 - Soulrot Survivor - Soulrot Canister", "Soulrot Mist"},
     39_170 => {"Strainpod", "Strainpod Proximity"},
     39_679 => {"Strain Mine", "Strain Mine"},
     23_151 => {"Whitevale - Tract 2 - Q5450 - Q5451 - Ch236", "Sunderstone Mine Explosion"}

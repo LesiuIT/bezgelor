@@ -7657,6 +7657,56 @@
   },
   {
    "world_id": 22,
+   "creature_id": 40511,
+   "entity_type": 10,
+   "position": [
+    3260.706,
+    -706.485,
+    -4160.077
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "area_id": 2071,
+   "display_info": 24099,
+   "faction1": 219,
+   "faction2": 219,
+   "level": 1,
+   "respawn_time_ms": 0,
+   "quest_id": 7907,
+   "role": "scenery",
+   "basis": "The cardboard box Adventurer Kiyai hides in on the Ulgar Skybridge ('Soulrot Survivor' 7907, 'Unchained' 7905; GitHub #3644). No capture has it. Creature2 40511 ('Unassuming Box', 'Wilderrun - Tract 2 - Flavor - Kel Ulgar'). A retail recording shows Adventurer Kiyai and Shinequester Andro there, each in an open box with the ears out of it (https://www.youtube.com/watch?v=TgZX9iYvPZw&t=2054); Kiyai's call as the quest is done says that they hide there (text 452416). It stands where Adventurer Kiyai stands (WorldLocation2 30729).",
+   "provenance": "reference"
+  },
+  {
+   "world_id": 22,
+   "creature_id": 40511,
+   "entity_type": 10,
+   "position": [
+    3259.815,
+    -706.486,
+    -4156.212
+   ],
+   "rotation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "area_id": 2071,
+   "display_info": 24099,
+   "faction1": 219,
+   "faction2": 219,
+   "level": 1,
+   "respawn_time_ms": 0,
+   "quest_id": 7907,
+   "role": "scenery",
+   "basis": "The cardboard box Shinequester Andro hides in on the Ulgar Skybridge ('Soulrot Survivor' 7907, 'Unchained' 7905; GitHub #3644). No capture has it. Creature2 40511 ('Unassuming Box', 'Wilderrun - Tract 2 - Flavor - Kel Ulgar'). A retail recording shows Adventurer Kiyai and Shinequester Andro there, each in an open box with the ears out of it (https://www.youtube.com/watch?v=TgZX9iYvPZw&t=2054); Kiyai's call as the quest is done says that they hide there (text 452416). It stands where Shinequester Andro stands (WorldLocation2 30731).",
+   "provenance": "reference"
+  },
+  {
+   "world_id": 22,
    "creature_id": 53569,
    "entity_type": 8,
    "position": [
