@@ -4245,12 +4245,12 @@ Within each area the most gameplay-relevant entries come first.
   cast (reports 551, 1058, 1448). A designed list gives each one its
   spell, its reach (ground distance plus the player's hit radius, at most 3 m up
   or down) and the least time between casts. The spell is the unit's recorded
-  ability, but for the Strainpod's, the Strain Mine's and the Land Mine's; the client tables do not say when a unit casts it.
+  ability, but for the Strainpod's, the Strain Mine's, the Land Mine's and the Sunderstone mine's; the client tables do not say when a unit casts it.
 
   | Hazard (Creature2) | Spell4 | Reach | Every |
   |---|---|---|---|
   | Eldan Security Beam, moving spot (36198, 33874) | 35998 | 2 m | 1 s |
-  | Snap Trap (31507) | 46537 | 1.5 m | 10 s |
+  | Snap Trap (31507) | 46537 | 0.5 m, and pulls | 10 s |
   | Strain Mine, Boiling Cauldron (39679) | 41567 | 3 m | 10 s |
   | Elderoot Tendril (52367) | 54518 | 6 m | 6 s |
   | Falling rock (39598) | 38114 | 2.5 m | 8 s |
@@ -4260,9 +4260,17 @@ Within each area the most gameplay-relevant entries come first.
   | Cactoid, The Defile (48281) | 46676 | 4 m | 8 s |
   | Strainpod, Vitara's Refuge (39170) | 42183 | 1.5 m | 10 s |
   | Land Mine, the Volatile Field (34807) | 39279 | 5 m | 10 s |
+  | Sunderstone Proximity Mine (23151) | 72840, then 29856 | 0.5 m | 10 s |
 
   Reach follows the spell's telegraph radius where it has one; the rest, and
-  every period, are ours. The Strainpod (2026-12-13, GitHub #1955; Clearing the
+  every period, are ours. The Snap Trap springs at 0.5 m (its model's size: Creature2ModelInfo hitRadius 1.0 at
+  modelScale 0.5; 1.5 m before, so with the player's hit radius it caught players 2.5 m from its middle) and puts the
+  player it catches onto it, whose spell then holds them for 5 s (GitHub #1527, a player report). No client row moves
+  the player, so both are ours, and so is that it takes only a player within 1 m of its own height (3 m for the other
+  hazards), so that nobody is pulled down from something above it. The zone looks every 250 ms: a runner whose path
+  crosses the edge of the trap can get past, and so can a fast rider. Who rides a taxi or a vehicle is not moved. The
+  pull counts as an arrival, as every move by the zone does, so for the 5 s of the hold no other creature starts a fight
+  with the player, and a player immune to the hold is moved (1.5 m at most) all the same. The Strainpod (2026-12-13, GitHub #1955; Clearing the
   Air 7790, the Podsweeper challenge 683, "Destroy Strainpods while avoiding
   blasts") is an entry whose spell is not its recorded ability: Strainpod
   Proximity (42183, base 26375 named "Strainpod Proximity": 1.25 s cast, 5 m
@@ -4284,7 +4292,25 @@ Within each area the most gameplay-relevant entries come first.
   Mines!") has its spell by name: its archived page (https://datacube.nexus/#/creatures/12700) lists Land Mine Proximity,
   and of the two Spell4 rows whose base has that name (38756 with a 2 s cast, 39279 with 1.25 s) a retail recording
   (https://www.youtube.com/watch?v=hT6By_uK4Sc&t=1194) shows the 1.25 s and the throw of 39279. Its reach is the
-  circle's 5 m: in the recording it goes off as a player comes within about that. The Exile Mine (24251) has no trigger: one would also
+  circle's 5 m: in the recording it goes off as a player comes within about that.
+  The Sunderstone Proximity Mine (2026-12-23, GitHub #1139; Demolitions Disposal 5450 and 5451,
+  the challenge Defusing the Situation 236, "Safely defuse mines without taking any damage from the blast"): the
+  blast is the client's (29856, base 16304 named "Sunderstone Mine Explosion": 5 m telegraph, 30% of the player's
+  maximum health before armor, about a fifth of it after, and a knock), linked to the mine by that name only. Ours
+  are the distance (0.5 m and the player's hit radius of 1 m: 1.5 m, half of the 3 m it is disarmed from, so
+  whoever stops there stays safe), the fuse of 2 s and the period. The fuse stands still while a player is disarming
+  the mine, which takes 2 s too (Creature2 `activateSpellCastTime`), and goes on if that is broken off: the blast
+  would always come first otherwise, and the challenge could not be won by who walks right up to it. Ours too: whom a
+  blast has caught no other mine hurts for 3 s (up to five of them reach one point, more than a player's health in
+  all), and Exiles neither set a mine off nor are hurt by it (they laid the mines, and both quests are the
+  Dominion's). Its warning is the client's Proximity Mine Arming (72840: a circle
+  of 5 m that fills for 2 s, no damage), which belongs to a mine of the Grimvault. A mine that is disarmed while it
+  is armed does not go off; one that went off stays, and arms again. A fuse more than 1 s past its end goes out
+  without a blast, as does one held by a player who has left (no zone ticks without players), and a blast spares who
+  is still loading and, as the mine itself, who is more than 3 m above or below it. A player who has disarmed a mine
+  does not see it for its respawn time (a spent unit), while it arms again for everybody else after 33 s
+  (SetBusy of 34512): no hazard is set off by a player whose client is not sent it, and a mine's blast spares them. Not
+  kept: a blast does not fail the challenge 236, whose text asks for no damage from one. The Exile Mine (24251) has no trigger: one would also
   catch the player disarming it. Where: `Zone.Hazards`; checked by
   `test/bezgelor_world/zone/hazards_test.exs`. Status: designed.
 
@@ -8198,6 +8224,17 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   fight within 35 m of the captured holdout circle (Creature2 23989) after horn credit. Two waves of two (50877 and
   50878, then 50880 and 50881), their placements, the area check every 2 s, and clearing the encounter when no
   eligible player is nearby are designed. Nearby eligible players share quest credit. Status: designed reconstruction.
+- **The crate of Citizen Concerns goes off when it is delivered** (2026-12-23, GitHub #2061, report 2627). When "Deliver
+  Dealer Rakon's Crate to the City Hall" (quest 3751, QuestObjective 8617, the quest's last step) is done, the player is
+  knocked down for 6 s, with no damage. Reference: the text of a later quest in the area (5662: Rakon was paid "to deliver
+  an explosive crate to City Hall"), and the spell, Spell4 31105 "Q3751_Knockdown" (one row, a Knockdown of its caster
+  for 6000 ms). Ours: the moment, since no client table, capture or recording we have says what casts it or when; the
+  step is done within 15 m of its marker (`ObjectiveRules`' floor for a map marker). The report remembers damage too;
+  the spell has none and none is added. The price: a player flagged for PvP cannot act for those 6 s either, and can
+  be attacked by other players meanwhile. Once per delivery: entering the world with the quest achieved does not
+  repeat it. The knockdown lands on the player who casts it only for this spell (`Spell.AuraEffects`,
+  `@quest_holds`). The crate stays in the player's hands until the quest is turned in, as before. Where:
+  `Scripts.CitizenConcerns`. Test: `test/bezgelor_world/zone/citizen_concerns_test.exs`. Status: designed.
 - **Hold the Line's Stormwing waves** (2026-12-16, GitHub #2055, report 2603). "Kill Stormwing Falkrin near
   $p(creature=17168) troopers in Crosswind Fields" (Hold the Line 4694, Galeras, QuestObjective 16116) is the
   CompleteEvent of public event 111, "Criminal Enterprise: Overclock", an event of world 1323 (Crimelords of

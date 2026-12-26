@@ -1261,7 +1261,7 @@ defmodule BezgelorWorld.Spell.AuraEffects do
   # would hold the player until something removed it). The other 408 spells with such a row are
   # class abilities (Savage Strike's Grounded), action bar sets (gourds, Disable 60 s), toys,
   # disguises and titles: those stay as before, but for those with a rule of their own (`own_root?/4`,
-  # `plug_cc?/3`, `polymorph_cc?/4`, and the ride spells below).
+  # `plug_cc?/3`, `polymorph_cc?/4`, `quest_cc?/4`, and the ride spells below).
   # Such a row lands also when the spell is one its ride's summoning spell casts on the player
   # (`:ride_spells` of the unit, `Zone.Mounts.ride_spells/1`), timed or until removed: the ride's
   # end removes it. The tutorial hoverboard's "Ability Disable" (85563) holds its rider's abilities
@@ -1270,7 +1270,7 @@ defmodule BezgelorWorld.Spell.AuraEffects do
     do:
       own_slow?(t, effect, spell4, caster) or activate_cc?(t, effect, spell4, caster) or
         own_root?(t, effect, spell4, caster) or plug_cc?(t, spell4, caster) or tank_root?(t, spell4, caster) or
-        polymorph_cc?(t, effect, spell4, caster)
+        polymorph_cc?(t, effect, spell4, caster) or quest_cc?(t, effect, spell4, caster)
 
   # A player turned into a creature cannot use their abilities: the AbilityRestriction (27) row aimed at the caster of
   # a spell with a Disguise row, both until removed, lands only if the spell itself ends when its holder
@@ -1353,6 +1353,14 @@ defmodule BezgelorWorld.Spell.AuraEffects do
   @housing_plug_cc [45_013, 45_014, 45_015, 47_135, 75_581, 82_232]
   defp plug_cc?(t, spell4, caster),
     do: t.unit.guid == caster.guid and Map.get(caster, :type) == :player and Map.get(spell4, :id) in @housing_plug_cc
+
+  # A quest's own spell, which its script has the player cast: 31105 "Q3751_Knockdown", 6 s
+  # (`Scripts.CitizenConcerns`). No unit's activate spell, so `activate_cc?/4` does not take it.
+  @quest_holds [31_105]
+  defp quest_cc?(t, effect, spell4, caster),
+    do:
+      t.unit.guid == caster.guid and Map.get(caster, :type) == :player and
+        Map.get(effect, :targetFlags) == 1 and Map.get(spell4, :id) in @quest_holds
 
   # A Snare aimed at the primary target (targetFlags 2) of a spell for "yourself or an ally"
   # (Spell4TargetMechanics 4) that lasts until removed lands on the player who casts it: such a spell
