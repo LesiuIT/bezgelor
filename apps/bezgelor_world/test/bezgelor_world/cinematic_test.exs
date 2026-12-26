@@ -463,7 +463,6 @@ defmodule BezgelorWorld.CinematicTest do
   test "no scene hides a creature of the world by its id, which a skipped scene would leave hidden" do
     # (the top of the creatures' ids: the scenes number their own actors from the bottom)
     npc = 0x4FFF_FFF0
-    viewer = Map.put(@exile, :visible_creature, fn _creature -> npc end)
 
     {:ok, modules} = :application.get_key(:bezgelor_world, :modules)
 
@@ -476,7 +475,10 @@ defmodule BezgelorWorld.CinematicTest do
     assert length(scenes) >= length(@cinematics)
     assert OpeningDoorsGenesis in scenes
 
-    for module <- scenes, frame <- packets(module, viewer) do
+    for module <- scenes,
+        side <- [@exile, @dominion],
+        viewer = Map.put(side, :visible_creature, fn _creature -> npc end),
+        frame <- packets(module, viewer) do
       refute match?(%World.ServerCinematicActorVisibility{unit_id: ^npc, hide: true}, frame),
              "#{inspect(module)} hides a creature of the world"
     end
@@ -522,7 +524,7 @@ defmodule BezgelorWorld.CinematicTest do
 
     fires = for %World.ServerCinematicActorAdd{creature2_id: 48_922} = f <- frames, do: f.unit_id
 
-    assert length(fires) == 2
+    assert length(fires) == 3
 
     assert fires ==
              for(

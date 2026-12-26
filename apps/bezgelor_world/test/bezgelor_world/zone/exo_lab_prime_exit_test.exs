@@ -9,7 +9,7 @@ defmodule BezgelorWorld.Zone.ExoLabPrimeExitTest do
 
   The pad is the pod the client's map draws at the entrance, where the recordings show the player
   arrive (docs/design/designed-values.md, "Drusera micro instances"); that it is the way out too is
-  the rule of the other Eldan teleporters.
+  taken from the pads that work both ways.
   """
   use ExUnit.Case, async: true
 
