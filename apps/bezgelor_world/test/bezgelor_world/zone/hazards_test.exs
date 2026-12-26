@@ -248,6 +248,22 @@ defmodule BezgelorWorld.Zone.HazardsTest do
     for y <- [8.9, 11.1], do: assert({^trap, []} = Hazards.cast(trap, at_height.(y), 0))
   end
 
+  # The Soulrot Mist (#3644): a canister is out of the view of the player who destroyed it for a while, also when it has come
+  # back for the others.
+  test "the mist spares who does not see its canister or is still loading, also when somebody else sets the tick off" do
+    {canister, near} = in_reach(38_434, {1000.5, 10.0, 1000.0})
+    guid = canister.entity.guid
+    {unseeing, loading} = {EntityId.player(93), EntityId.player(94)}
+
+    blind = Map.put(near[@player], :unseen, [guid])
+    assert {^canister, []} = Hazards.cast(canister, %{unseeing => blind}, 0)
+
+    players = Map.merge(near, %{unseeing => blind, loading => Map.put(near[@player], :arriving?, true)})
+    assert {_, [{^guid, %{blast: true, max_height: 3.0, aura_tick_of: _}}]} = Hazards.cast(canister, players, 0)
+    assert {spared, []} = Hazards.blast(canister, players, 0)
+    assert Enum.sort(spared) == Enum.sort([unseeing, loading])
+  end
+
   # The Sunderstone mine (#1139): its warning (72840) when a player comes near, its blast (29856) 2 s later.
   test "a mine with a fuse warns first and goes off when the fuse has run out" do
     {mine, near} = in_reach(23_151, {1000.5, 10.0, 1000.0})
