@@ -84,7 +84,8 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
       refute_packet(:server_experience_gained)
 
       # The lightning was kept on him, and is over with him.
-      assert_action(zone, {:timer, :lightning, 3_500}, 2_000)
+      sent = for {_, {:visual_effect, _, 34_225, _}} <- actions(zone), do: :lightning
+      assert length(sent) >= 3
       assert_action(zone, {:cancel_timer, :lightning}, 2_000)
       assert_action(zone, {:timer, :return, 60_000}, 2_000)
 
@@ -132,6 +133,8 @@ defmodule BezgelorWorld.Quest.SideEffectsSceneTest do
 
     # Nor does who comes in the middle of it.
     late = join(zone, late, 7752, 166, [0, 0, 0, 0])
+    # (as every entry into the world does: the camp's WorldZone)
+    Instance.zone_entered(zone, late, 2771)
 
     assert eventually(
              fn -> MapSet.subset?(MapSet.new(exiles), Instance.hidden_units(zone, late)) end,
