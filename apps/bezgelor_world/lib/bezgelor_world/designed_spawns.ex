@@ -143,6 +143,7 @@ defmodule BezgelorWorld.DesignedSpawns do
     |> put_free_mode()
     |> put_mode(e["mode"])
     |> put_switch(e["switch"])
+    |> put_unpaid(e["role"], e["respawn_time_ms"] || 0)
   end
 
   # Somebody a quest needs to speak with comes back when killed, as a captured quest giver does: most of their entries
@@ -154,6 +155,12 @@ defmodule BezgelorWorld.DesignedSpawns do
 
   defp respawn_time(role, 0) when role in @people, do: @people_respawn_ms
   defp respawn_time(_role, ms), do: ms
+
+  # Those same people give no loot and no experience when killed (`Zone.Loot`). What a quest wants of their kill still counts.
+  defp put_unpaid(spawn_def, role, 0) when role in @people,
+    do: Map.merge(spawn_def, %{no_loot: true, no_experience: true})
+
+  defp put_unpaid(spawn_def, _role, _ms), do: spawn_def
 
   # A museum's relic display (`role` "display", a Simple object the generator places on its pedestal's
   # spot, `tools/designed_spawns/generate.py`) is sent at the height it was given: created with the client's

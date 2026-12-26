@@ -93,6 +93,17 @@ defmodule BezgelorWorld.Quest.ClosingTheCircuitTest do
            )
   end
 
+  test "who is placed to give, take in or talk about a quest gives no loot or experience, unless the entry has its own time" do
+    placed = DesignedSpawns.all() |> Map.values() |> List.flatten()
+    unpaid? = fn s -> s[:no_loot] == true and s[:no_experience] == true end
+
+    assert [_ | _] = leaders = Enum.filter(placed, &(&1.creature_id == 44_963))
+    assert Enum.all?(leaders, unpaid?)
+
+    assert [_ | _] = own_time = Enum.filter(placed, &(&1.creature_id == 16_814))
+    refute Enum.any?(own_time, unpaid?)
+  end
+
   test "everybody placed to give, take in or talk about a quest comes back when killed" do
     entries =
       for file <- ["designed_spawns.json", "designed_scenery.json"],

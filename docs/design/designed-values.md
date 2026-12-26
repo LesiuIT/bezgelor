@@ -10858,7 +10858,8 @@ Incorruptible 657, whose Bio-Phage Illusions come with the Bio-Phage effect.
   (`BezgelorWorld.DesignedSpawns`, `@people_respawn_ms`), where its entry gives no time of its own; a use of such a unit holds for the same 60 s. How long
   retail's took is on no recording we know. Until then, of the units of `designed_spawns.json`, only the eleven of the generator's
   `RESPAWNING_NPCS` came back; the others there were gone until the zone started again, killed by a player of the other faction or by
-  an area spell a creature aimed at a player beside it. A captured quest giver always came back. The
+  an area spell a creature aimed at a player beside it. A captured quest giver always came back.
+  Killed, these people give no loot and no experience (`put_unpaid/3`; what a quest wants of the kill still counts). The
   same creature is not placed twice within **40 units** (a creature that is
   both a receiver and a talk target). Status: designed.
 - **A kill target that hides in another unit stands beside that unit's
