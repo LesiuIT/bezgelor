@@ -6609,7 +6609,7 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   panels stood in the open to make up the ten.
   - From the recording: each hack counts four ("Free captive Exiles" 40 %, 80 %, done with the third); the gate swings
     open at once, the captives run out one after the other from 1.0 s later at about 8 m/s, and the pen stays open and
-    empty for the three to four minutes it is seen; the used panel stays in its place. Kendra calls "Help! Get me out of here!"
+    empty for the three to four minutes it is seen; the used panel stays in its place. Kendra calls 307179
     (her GossipSet 482) from the shut cage; once it is open she says 307178 and runs off after 3.7 s, while Warden Ranix's
     call 169156 is on the screen.
   - From the client's tables and the capture: six panels, gates and pens of four captives, and one cage; Kendra's copy
@@ -6621,7 +6621,7 @@ Evidence for everything here: `docs/research/2026-10-13-sprint-and-dash.md`.
   - A failed hack: the tables have an "Alarm Light - CSI Fail" (23352) and an "ICI Sentry - CSI Fail Spawn, cleans up on
     timer" (23357); no recording shows them. Designed: the light, lit, at the panel for 10 s; one sentry a
     minute for each player at each panel, outside the gate, who attacks the player and goes at the first full minute at
-    which it does not fight; both are seen by everybody.
+    which it does not fight; both are seen by everybody. The sentry gives no loot and no experience.
   Where: `Scripts.LeaveNoManBehind`, `ObjectiveRules.pieces/1`, `COUNTED_PER_UNIT` of `tools/designed_spawns/generate.py`.
   Status: reference (what the recording and the tables show), guess (the designed values).
 - **Who is freed in An Eight-Legged Heel-Turn** (2026-12-23, #3060): Kit Brinny (56244), who takes "An Eight-Legged

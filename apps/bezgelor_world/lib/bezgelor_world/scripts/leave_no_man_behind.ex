@@ -160,9 +160,10 @@ defmodule BezgelorWorld.Scripts.LeaveNoManBehind do
   def refuses_unit?(_player, _unit, _state), do: false
 
   # `open`: the pens each player opened, `%{{player, panel} => the captives who were in it}`. `alarms`: the panels at which
-  # a failed hack of the player's has brought its sentry, for as long as the sentry has.
+  # a failed hack of the player's has brought its sentry, for as long as the sentry has. `freed`: who has opened Kendra's
+  # cage, which stays in view: her scene plays once.
   @impl true
-  def on_load(_ctx), do: {[], %{open: %{}, alarms: %{}}}
+  def on_load(_ctx), do: {[], %{open: %{}, alarms: %{}, freed: %{}}}
 
   @impl true
   def on_activate(%{guid: player}, %{creature_id: @panel, guid: panel} = unit, kind, ctx)
@@ -184,10 +185,11 @@ defmodule BezgelorWorld.Scripts.LeaveNoManBehind do
 
   def on_activate(%{guid: player}, %{creature_id: @cage} = cage, kind, ctx)
       when kind in [:activate, :plain] do
-    if Context.quest_state(ctx, player, @quest) in @on_quest and
-         Context.spawned(ctx, {:kendra, player}) == [],
-       do: free_kendra(ctx, player, cage),
-       else: :ok
+    s = state(ctx)
+
+    if Context.quest_state(ctx, player, @quest) in @on_quest and not is_map_key(s.freed, player),
+      do: {free_kendra(ctx, player, cage), put_in(s.freed[player], true)},
+      else: :ok
   end
 
   def on_activate(_player, _unit, _kind, _ctx), do: :ok
@@ -307,6 +309,7 @@ defmodule BezgelorWorld.Scripts.LeaveNoManBehind do
 
     [
       {:spawn, @alarm_sentry, outside, %{tag: tag, level: @sentry_level}},
+      {:set_flags, {:spawned, tag}, %{no_loot: true, no_experience: true}},
       {:engage, {:spawned, tag}, player},
       {:timer, {:idle, tag}, @sentry_ms}
     ]
@@ -405,7 +408,7 @@ defmodule BezgelorWorld.Scripts.LeaveNoManBehind do
 
     {actions ++
        [{:cancel_timer, {:run, tag}}, {:cancel_timer, {:gone, tag}}, {:despawn, {:spawned, tag}}],
-     s}
+     %{s | freed: Map.delete(s.freed, player)}}
   end
 
   defp shut(s, pens) do

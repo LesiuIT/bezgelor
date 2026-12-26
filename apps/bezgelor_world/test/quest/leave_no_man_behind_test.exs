@@ -162,6 +162,10 @@ defmodule BezgelorWorld.Quest.LeaveNoManBehindTest do
     assert eventually(fn -> hidden?(c, caged.entity.guid) end, @patience)
     refute hidden?(c, cage.entity.guid)
     assert eventually(fn -> own(c, @kendra) == [] end, @patience)
+    # The cage stays in view. Another press of it does not free her again.
+    Instance.activate_unit(c.zone, c.guid, cage.entity.guid, :plain)
+    _ = Instance.info(c.zone)
+    assert own(c, @kendra) == []
     assert script_errors(c.zone) == []
   end
 
@@ -194,6 +198,7 @@ defmodule BezgelorWorld.Quest.LeaveNoManBehindTest do
 
     # Another failed one within the minute brings no second sentry, also with the first one dead.
     [sentry] = creatures_of(c.zone, 23_357, at, 30.0)
+    assert %{no_loot: true, no_experience: true} = sentry.script_flags
     Instance.damage_creature(c.zone, sentry.entity.guid, c.guid, 1_000_000)
     fail.()
     Process.sleep(500)
