@@ -20200,6 +20200,19 @@ from a trigger beside the pad); `docs/research/2026-10-14-exo-lab-teleporters.md
   handed in; that a player who has not handed the quest in, back within `escort_start_range` of the pile, gets a new
   anomaly once the last one is gone, without the lines of its start unless they left the zone or dropped the quest in
   between. Where: `anomaly_chases.json`, `anomaly_chases.ex`, `scripts/anomaly_chases.ex`. Status: designed.
+- **Anomaly chases: the Strange Dirt Pile is in use once its quest is taken (5684, GitHub #5018, 2027-01-02).** The
+  client offers the pile (Creature2 25017) by its own condition, Prerequisite 19552: Powering Down (5573) or Seizing
+  Power (5575), and Stasis, Interrupted (8855 or 8856), are completed, and 5684 is not. So it went on glowing for a
+  player who had taken the quest, with a mark and the prompt "Investigate", whose use did nothing. Three recordings show
+  none of these after the accept (https://www.youtube.com/watch?v=nZxxI5pXuns, 0:10;
+  https://www.youtube.com/watch?v=uu4avnomefU, 4:46; https://www.youtube.com/watch?v=4UHJH34Y1OU, 10:13). The player is
+  told that the pile is in use (ServerUnitInUse) from the accept on, as long as the quest is Accepted or Achieved, again
+  whenever their client gets to know the pile anew (looked at every second). It is free again once the quest is
+  abandoned, failed or handed in, and an abandoned or failed quest can be taken again. Guesses: how retail did it, and
+  when it ended: the recordings show the pile for a few seconds after the accept, and the quest has a giver's text for a
+  player who has taken it (localizedTextIdGiverTextAccepted 361054), so the pile may have answered again later. The pile
+  alone: of some other things that give a quest it is not known whether they lose their glow when it is taken. Where:
+  `anomaly_chases.json` (`giver_id`), `scripts/anomaly_chases.ex`. Status: designed.
 - **Anomaly chases: the Exile twin (4526, GitHub #1316, 2026-12-23).** "Follow the Spatial Anomaly" (6165) is flown
   the same way: Spline2 3377 at 9 m/s, off **at once** when the wreckage is found, residues at nodes 10 and 16, each
   giving Spell4 25466 (JumpHeight x10, 16 s), and 79423 (a slow fall, 10 s) for a player who crosses the top's circle

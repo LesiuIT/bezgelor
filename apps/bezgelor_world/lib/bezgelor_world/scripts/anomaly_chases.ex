@@ -20,12 +20,16 @@ defmodule BezgelorWorld.Scripts.AnomalyChases do
   it and drops below that height, casts its spell (no falling damage, or a slow fall), and the unit that waits there
   greets the player who has done the objective.
 
+  The thing that gives the quest (5684: the Strange Dirt Pile) is in use for a player who has the quest in the log: the
+  client goes on offering it until the quest is completed (Prerequisite 19552), with a glow, a mark and a prompt whose
+  use does nothing, and the recordings show none of them after the accept.
+
   Designed: docs/design/designed-values.md, "Anomaly chases".
   """
   use BezgelorWorld.Script
 
   alias BezgelorProtocol.Packets.World.Chat.ServerChat
-  alias BezgelorProtocol.Packets.World.ServerStoryPanelCustomShow
+  alias BezgelorProtocol.Packets.World.{ServerStoryPanelCustomShow, ServerUnitInUse}
   alias BezgelorWorld.{AnomalyChases, Escorts}
   alias BezgelorWorld.Quest.QuestLog
   alias BezgelorWorld.Script.Context
@@ -53,7 +57,13 @@ defmodule BezgelorWorld.Scripts.AnomalyChases do
     world_id = args(ctx)[:world_id] || elem(Context.zone(ctx), 0)
 
     {[{:timer, :tick, @tick_ms}, {:timer, :look, @look_ms}],
-     %{chases: AnomalyChases.for_world(world_id), runs: %{}, ledges: %{}, n: 0}}
+     %{
+       chases: AnomalyChases.for_world(world_id),
+       runs: %{},
+       ledges: %{},
+       givers: MapSet.new(),
+       n: 0
+     }}
   end
 
   # -- hooks --------------------------------------------------------------------------------------
@@ -67,9 +77,18 @@ defmodule BezgelorWorld.Scripts.AnomalyChases do
         QuestLog.state(:completed)
       ]
 
-    stop(state(ctx), fn run ->
-      run.guid == guid and run.chase.quest_id == quest_id and (dropped? or over?(run, ctx))
-    end)
+    {ended, s} =
+      stop(state(ctx), fn run ->
+        run.guid == guid and run.chase.quest_id == quest_id and (dropped? or over?(run, ctx))
+      end)
+
+    # (another quest changes nothing about who holds a giver's: every player's pass here)
+    if Enum.any?(s.chases, &(&1.quest_id == quest_id and &1.giver_id != nil)) do
+      {told, s} = mark_givers(s, ctx)
+      {ended ++ told, s}
+    else
+      {ended, s}
+    end
   end
 
   # (an accept comes here too, with each of the quest's objectives)
@@ -91,7 +110,8 @@ defmodule BezgelorWorld.Scripts.AnomalyChases do
   @impl true
   def on_timer(:look, _data, ctx) do
     {actions, s} = start_ready(state(ctx), ctx, Context.players(ctx))
-    {actions ++ [{:timer, :look, @look_ms}], s}
+    {told, s} = mark_givers(s, ctx)
+    {actions ++ told ++ [{:timer, :look, @look_ms}], s}
   end
 
   def on_timer(:tick, _data, ctx) do
@@ -158,7 +178,13 @@ defmodule BezgelorWorld.Scripts.AnomalyChases do
   @impl true
   def on_remove_from_map(%{type: :player, guid: guid}, ctx) do
     {ended, s} = stop(state(ctx), &(&1.guid == guid))
-    {ended, %{s | ledges: Map.reject(s.ledges, fn {{g, _}, _} -> g == guid end)}}
+
+    {ended,
+     %{
+       s
+       | ledges: Map.reject(s.ledges, fn {{g, _}, _} -> g == guid end),
+         givers: MapSet.reject(s.givers, fn {g, _} -> g == guid end)
+     }}
   end
 
   def on_remove_from_map(_entity, _ctx), do: :ok
@@ -285,6 +311,44 @@ defmodule BezgelorWorld.Scripts.AnomalyChases do
   defp residues_tag(run), do: {:residues, run.tag}
 
   defp put_run(s, run), do: %{s | runs: Map.put(s.runs, run.key, run)}
+
+  # -- the giver ----------------------------------------------------------------------------------
+
+  # `givers` holds who was told that which unit is in use: one pair for each client that has the unit and whose player
+  # has the quest. A client that comes to know the unit (a login, a walk back to it) is told then, and told that the
+  # unit is free when the quest leaves the log.
+  defp mark_givers(s, ctx) do
+    now =
+      for %{giver_id: giver} = chase when giver != nil <- s.chases,
+          [_ | _] = holders <- [holders(ctx, chase.quest_id)],
+          %{guid: unit} <- Context.living(ctx, giver),
+          player <- holders,
+          Context.sees?(ctx, player, unit),
+          into: MapSet.new(),
+          do: {player, unit}
+
+    freed =
+      for {player, unit} <- MapSet.difference(s.givers, now),
+          Context.sees?(ctx, player, unit),
+          do: {player, unit}
+
+    taken = MapSet.difference(now, s.givers)
+
+    {for({player, unit} <- freed, do: in_use(player, unit, false)) ++
+       for({player, unit} <- taken, do: in_use(player, unit, true)), %{s | givers: now}}
+  end
+
+  defp holders(ctx, quest_id) do
+    for guid <- Context.players_on_quests(ctx, [quest_id]),
+        Context.quest_state(ctx, guid, quest_id) in [
+          QuestLog.state(:accepted),
+          QuestLog.state(:achieved)
+        ],
+        do: guid
+  end
+
+  defp in_use(player, unit, in_use?),
+    do: {:packet, player, %ServerUnitInUse{unit_id: unit, in_use: in_use?}}
 
   # -- residues -----------------------------------------------------------------------------------
 

@@ -47,6 +47,7 @@ defmodule BezgelorWorld.AnomalyChases do
           objective_id: pos_integer(),
           index: non_neg_integer(),
           world_id: pos_integer(),
+          giver_id: pos_integer() | nil,
           creature_id: pos_integer(),
           points: [position()],
           speed: float(),
@@ -152,6 +153,7 @@ defmodule BezgelorWorld.AnomalyChases do
       objective_id: r["objective_id"],
       index: index,
       world_id: r["world_id"],
+      giver_id: r["giver_id"],
       creature_id: r["creature_id"],
       points: points,
       # (the drawn curve is a little longer than the table says: it gets to the end on time)

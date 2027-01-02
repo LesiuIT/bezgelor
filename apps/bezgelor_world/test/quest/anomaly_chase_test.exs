@@ -8,7 +8,8 @@ defmodule BezgelorWorld.Quest.AnomalyChaseTest do
 
   alias BezgelorData.Store
   alias BezgelorProtocol.Packets.World.Chat.ServerChat
-  alias BezgelorWorld.AnomalyChases
+  alias BezgelorProtocol.Packets.World.ServerUnitInUse
+  alias BezgelorWorld.{AnomalyChases, CreatureViewers}
   alias BezgelorWorld.Quest.MemoryStore
 
   @quest 5684
@@ -16,6 +17,7 @@ defmodule BezgelorWorld.Quest.AnomalyChaseTest do
   @world 870
   @anomaly 12_535
   @residue 14_014
+  @pile 25_017
   @jump 31_091
   @no_fall_damage 51_694
   @zum_up {-7687.8, -864.3, -601.0}
@@ -257,6 +259,88 @@ defmodule BezgelorWorld.Quest.AnomalyChaseTest do
     end
   end
 
+  # The client offers the pile until the quest is completed; in the recordings it has no glow and no prompt once the
+  # quest is taken (GitHub #5018).
+  describe "the Strange Dirt Pile" do
+    setup %{zone: zone} do
+      [pile] = units(zone, @pile)
+      conn = connection()
+      {:ok, conn: conn, pile: pile.entity.guid}
+    end
+
+    test "is in use from the accept on, for the player who took the quest alone, and free once it is abandoned",
+         %{id: id, zone: zone, start: start, conn: conn, pile: pile} do
+      other = connection()
+      for c <- [conn, other], do: know(pile, c)
+      # (nothing but the accept and the abandoning tells them)
+      hold_timers(zone, script(zone, "AnomalyChases").id, 0)
+      guid = enter_at(zone, id, start, [], conn)
+      enter_at(zone, id + 1, start, [], other)
+      assert in_use(zone) == []
+
+      Instance.quest_accept(zone, guid, @quest)
+      assert eventually(fn -> in_use(zone) == [{guid, pile, true}] end, 2_000)
+
+      Instance.quest_abandon(zone, guid, @quest)
+
+      assert eventually(
+               fn -> in_use(zone) == [{guid, pile, true}, {guid, pile, false}] end,
+               2_000
+             )
+    end
+
+    test "is in use for a player who comes with the quest, each time their client gets to know it",
+         %{id: id, zone: zone, start: start, conn: conn, pile: pile} do
+      accept(id)
+      guid = enter_at(zone, id, start, [], conn)
+      Process.sleep(1_500)
+      assert in_use(zone) == [], "their client does not have it yet"
+
+      know(pile, conn)
+      assert eventually(fn -> in_use(zone) == [{guid, pile, true}] end, 2_500)
+
+      # Out of view and back: the client has made it anew.
+      CreatureViewers.remove(pile, conn)
+
+      assert eventually(
+               fn -> MapSet.size(script_state(zone, "AnomalyChases").givers) == 0 end,
+               2_500
+             )
+
+      know(pile, conn)
+      assert eventually(fn -> in_use(zone) == [{guid, pile, true}, {guid, pile, true}] end, 2_500)
+    end
+
+    test "is in use again for a player who enters anew with the same unit id", %{
+      id: id,
+      zone: zone,
+      start: start,
+      conn: conn,
+      pile: pile
+    } do
+      accept(id)
+      know(pile, conn)
+      guid = enter_at(zone, id, start, [], conn)
+      assert eventually(fn -> in_use(zone) == [{guid, pile, true}] end, 2_500)
+
+      # (the client was sent the pile anew)
+      assert enter_at(zone, id, start, [], conn) == guid
+      assert eventually(fn -> in_use(zone) == [{guid, pile, true}, {guid, pile, true}] end, 2_500)
+    end
+
+    test "stays in use while the hand-in is to be made, and is offered to who has not taken the quest",
+         %{id: id, zone: zone, start: start, conn: conn, pile: pile} do
+      MemoryStore.save_quest(id, %{id: @quest, state: 2, flags: 2, objectives: [1], reset: nil})
+      other = connection()
+      for c <- [conn, other], do: know(pile, c)
+      guid = enter_at(zone, id, start, [], conn)
+      enter_at(zone, id + 1, start, [], other)
+      assert eventually(fn -> in_use(zone) == [{guid, pile, true}] end, 2_500)
+      Process.sleep(1_500)
+      assert in_use(zone) == [{guid, pile, true}], "told once"
+    end
+  end
+
   describe "the plateau's edge" do
     test "crossing it, in or out, takes the falling damage away for a moment", %{
       id: id,
@@ -319,9 +403,21 @@ defmodule BezgelorWorld.Quest.AnomalyChaseTest do
     assert eventually(fn -> match?(%{on?: ^on?}, ledge.()) end, 2_000)
   end
 
-  defp enter_at(zone, id, position, more \\ []),
+  # The client of `conn` has the unit.
+  defp know(unit, conn) do
+    CreatureViewers.add(unit, conn)
+    on_exit(fn -> CreatureViewers.remove(unit, conn) end)
+  end
+
+  # Who the script told that which unit is in use, oldest first.
+  defp in_use(zone) do
+    for {"AnomalyChases", {:packet, player, %ServerUnitInUse{} = p}} <- actions(zone),
+        do: {player, p.unit_id, p.in_use}
+  end
+
+  defp enter_at(zone, id, position, more \\ [], conn \\ connection()),
     do:
-      enter(zone, connection(),
+      enter(zone, conn,
         id: id,
         position: position,
         character: [level: 3, faction_id: 166, race: 13] ++ more,
