@@ -77,6 +77,8 @@ defmodule BezgelorWorld.ClientGate do
     player =
       player
       |> Map.put(:checklist_idx, checklist_idx || 0)
+      # (the unit itself, whose bit of a path mission prerequisite type 107 asks for)
+      |> Map.put(:prerequisite_other_unit, %{quest_checklist_idx: checklist_idx || 0})
       |> Map.update(:quests, QuestLog.new(), &(&1 || QuestLog.new()))
 
     with :offered <- state(creature, player), do: activate_spell(creature, player)

@@ -18746,6 +18746,15 @@ See `docs/research/2026-10-14-soldier-beacons-swat.md`.
   Demolition, Rescue and SWAT missions of the world's other episodes count as well; the client holds those episodes and
   takes the mission's update. The tracker still lists the current zone's missions only, which is the client's rule.
   Where: `zone/player_paths.ex` `counting_missions/2`. Status: derived.
+- **A counted mission's unit that asks for its own bit has none (2027-01-02, #4409).** The ten Swordmaiden Forges (33541) of
+  "DEMOLITION: The Bombs We Forge" (1849, five needed) are captured with the QuestChecklistIdx 0 to 9, and their
+  prerequisite 12298 (type 107, NotEqual) lets the client offer a forge only while the mission's objective flags lack
+  that bit (`0x14049fff0`). The mission has no mode (PathSoldierActivate 108), so its flags are the number of forges used
+  (`0x14056d0d0`) and not a mask: the count of 3 shut forges 0 and 1, the two nearest across the river (player report 4861),
+  1 and 2 one of them each, 4 the forge 2. Such a unit is now sent with 255, "none". It is the only one among the path
+  missions that count a number. Where: `quest/checklist_index.ex` `number_unit/1`, `zone/creatures.ex`. Status: derived
+  (client) for the cause, designed for the 255: the captured indexes say that the live servers sent 0 to 9, and whether
+  a forge was shut there too is not known.
 - **A datacube discovery needs the datacubes of the player's own faction (2026-12-30).** The Scientist's "DATACUBE
   DECRYPTION" missions counted every datacube of their zone that a creature holds, also those that only the other faction
   sees (`datacubeFactionEnum`): Whitevale (3103) needed 31 where an Exile can find 23 and a Dominion player 24, Farside

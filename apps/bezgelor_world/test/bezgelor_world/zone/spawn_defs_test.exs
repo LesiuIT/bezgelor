@@ -185,6 +185,7 @@ defmodule BezgelorWorld.Zone.SpawnDefsTest do
       for d <- defs, id = d.creature_id do
         assert :erts_debug.same(VehicleSeats.mark(d, id), d), "vehicle mark, creature #{id}"
         assert :erts_debug.same(ChecklistIndex.event_unit(d), d), "event unit, creature #{id}"
+        assert :erts_debug.same(ChecklistIndex.number_unit(d), d), "counted mission, creature #{id}"
         assert :erts_debug.same(Map.put(d, :vendor, d.vendor), d), "vendor, creature #{id}"
         assert :erts_debug.same(SceneProps.mark(d, id), d), "scene props, creature #{id}"
 

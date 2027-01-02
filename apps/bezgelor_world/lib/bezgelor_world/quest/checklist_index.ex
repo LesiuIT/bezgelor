@@ -1,6 +1,7 @@
 defmodule BezgelorWorld.Quest.ChecklistIndex do
   @moduledoc """
-  The QuestChecklistIdx of a world's spawns, where the spawn data has none to give.
+  The QuestChecklistIdx of a world's spawns, where the spawn data has none to give, or one that the client
+  would test against a path mission's plain number (`number_unit/1`).
 
   A checklist objective's progress is a bitmask with one bit per unit, the unit's
   QuestChecklistIdx (ServerEntityCreate); the client shows the unit as done when its bit
@@ -52,6 +53,7 @@ defmodule BezgelorWorld.Quest.ChecklistIndex do
   import Bitwise
 
   alias BezgelorData.Store
+  alias BezgelorWorld.Path.Missions
   alias BezgelorWorld.Quest.{Info, ObjectiveRules, Relations, TempleCircuit}
 
   # QuestObjectiveType: Unknown10, ActivateTargetGroupChecklist, TalkToTargetGroup.
@@ -191,6 +193,76 @@ defmodule BezgelorWorld.Quest.ChecklistIndex do
   def event_unit(spawn_def), do: spawn_def
 
   @doc """
+  A spawn of a path mission that counts a plain number (`Path.Missions.style/1` `:count` and a
+  `Path.Missions.driver/1`: an Assassinate, a SWAT, or a Demolition or Rescue without a mode) and whose
+  Creature2 asks that mission about it gets 255, "none", whatever index the data gives it.
+
+  The unit's `prerequisiteIdAnimState` then holds a UnitsPathMissionObjectiveIsCompleted condition
+  (Prerequisite type 107), which WildStar64.exe 0x14049fff0 answers with `(1 << QuestChecklistIdx) &` the
+  mission's objective flags, whether these are bits or a number; GetNumCompleted (0x14056d0d0) prints the
+  flags as the number for such a mission, so they cannot be sent as bits. The ten Swordmaiden Forges
+  (33541, prerequisite 12298) of "DEMOLITION: The Bombs We Forge" (1849, count 5) are captured with 0 to 9:
+  at the count of 3 the client no longer offered forges 0 and 1, the two nearest across the river (player
+  report 4861). With 255 no count shuts a forge; a used one leaves by its own spell (36748, DespawnUnit).
+  """
+  @spec number_unit(map()) :: map()
+  def number_unit(%{creature_id: creature_id} = spawn_def) when is_integer(creature_id) do
+    if index_of(spawn_def) != @none and MapSet.member?(number_units(), creature_id),
+      do: Map.put(spawn_def, :quest_checklist_idx, @none),
+      else: spawn_def
+  end
+
+  def number_unit(spawn_def), do: spawn_def
+
+  @doc false
+  # The creatures `number_unit/1` is about, built once.
+  def number_units do
+    case :persistent_term.get({__MODULE__, :number_units}, nil) do
+      nil ->
+        missions = Store.list(:path_missions)
+
+        units =
+          for row <- missions, creature <- asking_units(row), into: MapSet.new(), do: creature
+
+        if missions != [], do: :persistent_term.put({__MODULE__, :number_units}, units)
+        units
+
+      units ->
+        units
+    end
+  rescue
+    # (the data store is not loaded)
+    ArgumentError -> MapSet.new()
+  end
+
+  defp asking_units(row) do
+    with {_kind, target} <- Missions.driver(row), :count <- Missions.style(row) do
+      group = BezgelorData.Paths.target_group_creatures(Map.get(target, :targetGroupId, 0))
+
+      [Map.get(target, :creature2Id, 0) | group]
+      |> Enum.filter(&asks_path_mission?(&1, row.id))
+    else
+      _ -> []
+    end
+  end
+
+  # PrerequisiteType 107 UnitsPathMissionObjectiveIsCompleted, its `objectId` the mission.
+  @path_mission_object 107
+
+  defp asks_path_mission?(creature_id, mission_id) do
+    with {:ok, creature} <- Store.get_creature_full(creature_id),
+         id when is_integer(id) and id > 0 <- Map.get(creature, :prerequisiteIdAnimState),
+         {:ok, row} <- Store.get_prerequisite(id) do
+      Enum.any?(0..2, fn i ->
+        Map.get(row, :"prerequisiteTypeId#{i}") == @path_mission_object and
+          Map.get(row, :"objectId#{i}") == mission_id
+      end)
+    else
+      _ -> false
+    end
+  end
+
+  @doc """
   Does the client draw a unit of this spawn done, and offer it no more, once its entry of a public event's checklist is set?
   It has an entry of its own (0 to 31), and its Creature2 asks the objective about it (`event_unit/1`).
   """
@@ -281,7 +353,10 @@ defmodule BezgelorWorld.Quest.ChecklistIndex do
   end
 
   @doc "Drop the cached objective index (after reloading static data)."
-  def reset, do: :persistent_term.erase({__MODULE__, :keys})
+  def reset do
+    :persistent_term.erase({__MODULE__, :number_units})
+    :persistent_term.erase({__MODULE__, :keys})
+  end
 
   defp build_keys do
     :quest_objectives

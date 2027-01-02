@@ -4186,8 +4186,10 @@ defmodule BezgelorWorld.Zone.Creatures do
     # A vehicle (the Exile Stinger) is created as one, so the client offers to board it.
     spawn_def = BezgelorWorld.Zone.VehicleSeats.mark(spawn_def, creature_id)
     spawn_def = mark_far_round(spawn_def)
-    # A public event's unit with no QuestChecklistIdx is sent with none, not bit 0.
+    # A public event's unit with no QuestChecklistIdx is sent with none, not bit 0; a unit that asks a
+    # counted path mission for its bit is sent with none too.
     spawn_def = BezgelorWorld.Quest.ChecklistIndex.event_unit(spawn_def)
+    spawn_def = BezgelorWorld.Quest.ChecklistIndex.number_unit(spawn_def)
     [x, y, z] = spawn_def.position
     position = {x, y, z}
 
@@ -4318,14 +4320,16 @@ defmodule BezgelorWorld.Zone.Creatures do
 
   @doc false
   # A spawn definition with the steps of spawn_creature_from_def/2 that read only the definition and the
-  # data, in its order: the vehicle mark, the event unit's checklist index, the interrupt armor when the
-  # spawn names its own level (otherwise the level is the unit's draw, and the armor waits for it), the
-  # vendor flag and the scene prop marks. Zone.SpawnDefs stores definitions this way; on one of them each
-  # step in spawn_creature_from_def/2 puts what is already there and returns the definition itself.
+  # data, in its order: the vehicle mark, the checklist index of an event's or a counted mission's unit, the
+  # interrupt armor when the spawn names its own level (otherwise the level is the unit's draw, and the armor
+  # waits for it), the vendor flag and the scene prop marks. Zone.SpawnDefs stores definitions this way; on
+  # one of them each step in spawn_creature_from_def/2 puts what is already there and returns the definition
+  # itself.
   def prepare_def(%{creature_id: creature_id} = spawn_def) do
     spawn_def = BezgelorWorld.Zone.VehicleSeats.mark(spawn_def, creature_id)
     spawn_def = mark_far_round(spawn_def)
     spawn_def = BezgelorWorld.Quest.ChecklistIndex.event_unit(spawn_def)
+    spawn_def = BezgelorWorld.Quest.ChecklistIndex.number_unit(spawn_def)
 
     spawn_def =
       case spawn_level(spawn_def, nil) do
